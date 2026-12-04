@@ -1,11 +1,22 @@
+export type Direction = 'up' | 'down' | 'left' | 'right'
+
+export type GameMode = 'name' | 'math' | 'german' | 'russian' | 'bilingual'
+
+export type HeroSkin = 'anime' | 'cat' | 'princess' | 'fairy' | 'astronaut'
+
+export type WorldThemeId = 'neon-space' | 'magic-forest' | 'candy-castle' | 'ice-palace'
+
 export interface Position {
   x: number
   y: number
 }
 
 export interface Letter extends Position {
+  id: string
   char: string
   collected: boolean
+  orderIndex?: number
+  isCorrect?: boolean
 }
 
 export interface SafeRoom extends Position {
@@ -15,12 +26,39 @@ export interface SafeRoom extends Position {
 export interface Enemy extends Position {
   id: string
   type: 'dragon'
-  direction: 'up' | 'down' | 'left' | 'right'
+  direction: Direction
   speed: number
 }
 
 export interface Unicorn extends Position {
   id: string
+}
+
+export interface MathProblem {
+  prompt: string
+  answer: number
+  options: number[]
+}
+
+export interface WordEntry {
+  emoji: string
+  de: string
+  deArticle: string
+  ru: string
+  ruDisplay: string
+  difficulty: 1 | 2 | 3
+}
+
+export interface LevelChallenge {
+  mode: GameMode
+  ordered: boolean
+  targetWord?: string
+  displayPrompt: string
+  emoji?: string
+  speechText?: string
+  speechLang?: 'de-DE' | 'ru-RU'
+  hintText?: string
+  mathProblems?: MathProblem[]
 }
 
 export interface Labyrinth {
@@ -54,5 +92,12 @@ export interface LevelConfig {
   enemyCount: number
   safeRoomCount: number
   enemySpeed: number
+  worldTheme: WorldThemeId
 }
 
+export interface PlayerProgress {
+  totalStars: number
+  selectedSkin: HeroSkin
+  dpadSide: 'right' | 'left'
+  bestStarsByKey: Record<string, number>
+}

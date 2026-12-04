@@ -1,44 +1,30 @@
 import styled, { keyframes } from 'styled-components'
+import { ConfettiOverlay } from './ParticleBurst'
 
 const fadeIn = keyframes`
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 `
 
 const slideIn = keyframes`
-  from {
-    transform: translateY(-50px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
+  from { transform: translateY(-40px) scale(0.95); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
 `
 
-const titlePulse = keyframes`
-  0%, 100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.05);
-  }
+const starPop = keyframes`
+  0% { transform: scale(0) rotate(-30deg); opacity: 0; }
+  70% { transform: scale(1.25) rotate(8deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
 `
 
 const ModalOverlay = styled.div`
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(0, 0, 0, 0.85);
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.82);
   display: flex;
   justify-content: center;
   align-items: center;
+  padding: 16px;
   z-index: 1000;
   animation: ${fadeIn} 0.3s ease-out;
 `
@@ -46,121 +32,125 @@ const ModalOverlay = styled.div`
 const Modal = styled.div`
   background: linear-gradient(135deg, ${props => props.theme.colors.bgSecondary}, ${props => props.theme.colors.bgPrimary});
   border: 3px solid ${props => props.theme.colors.neonCyan};
-  border-radius: 15px;
-  padding: 50px;
-  max-width: 600px;
+  border-radius: 18px;
+  padding: 32px 28px;
+  width: 100%;
+  max-width: 520px;
   text-align: center;
-  box-shadow: 
-    0 0 50px rgba(0, 240, 255, 0.6),
-    0 0 100px rgba(255, 0, 255, 0.4),
-    inset 0 0 30px rgba(0, 240, 255, 0.1);
-  animation: ${slideIn} 0.5s ease-out;
+  box-shadow:
+    0 0 40px rgba(0, 240, 255, 0.5),
+    0 0 80px rgba(255, 0, 255, 0.3);
+  animation: ${slideIn} 0.45s ease-out;
 `
 
 const Content = styled.div`
   display: flex;
   flex-direction: column;
-  gap: 30px;
+  gap: 18px;
 `
 
 const Title = styled.h2`
-  font-size: 64px;
+  font-size: clamp(28px, 5vw, 44px);
   margin: 0;
   text-transform: uppercase;
-  letter-spacing: 4px;
-  animation: ${titlePulse} 2s ease-in-out infinite;
+  letter-spacing: 3px;
   color: ${props => props.theme.colors.neonCyan};
-  text-shadow: ${props => props.theme.shadows.neonCyan};
+  text-shadow: 0 0 18px rgba(0, 240, 255, 0.8);
+`
+
+const StarsRow = styled.div`
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  font-size: 46px;
+`
+
+const StarIcon = styled.span<{ earned: boolean; delay: number }>`
+  opacity: ${props => (props.earned ? 1 : 0.2)};
+  filter: ${props => (props.earned ? 'drop-shadow(0 0 12px #fbbf24)' : 'grayscale(1)')};
+  animation: ${props => (props.earned ? starPop : 'none')} 0.5s ease-out ${props => props.delay}s both;
 `
 
 const Message = styled.div`
-  font-size: 28px;
+  font-size: 20px;
   color: ${props => props.theme.colors.textPrimary};
+  line-height: 1.4;
 `
 
 const PlayerHighlight = styled.span`
   color: ${props => props.theme.colors.neonMagenta};
   font-weight: bold;
-  text-shadow: ${props => props.theme.shadows.neonMagenta};
 `
 
 const Stats = styled.div`
   display: flex;
-  flex-direction: column;
-  gap: 15px;
-  padding: 25px;
-  background: rgba(22, 33, 62, 0.5);
+  justify-content: space-around;
+  gap: 12px;
+  padding: 16px;
+  background: rgba(22, 33, 62, 0.6);
   border: 2px solid ${props => props.theme.colors.neonOrange};
-  border-radius: 10px;
-  box-shadow: 0 0 20px rgba(255, 102, 0, 0.3);
+  border-radius: 12px;
 `
 
 const StatItem = styled.div`
   display: flex;
-  justify-content: center;
-  gap: 15px;
-  font-size: 24px;
+  flex-direction: column;
+  gap: 4px;
 `
 
 const StatLabel = styled.span`
+  font-size: 13px;
   color: ${props => props.theme.colors.textSecondary};
 `
 
 const StatValue = styled.span`
+  font-size: 22px;
   color: ${props => props.theme.colors.neonOrange};
   font-weight: bold;
   font-family: 'Courier New', monospace;
-  text-shadow: ${props => props.theme.shadows.neonOrange};
 `
 
 const ButtonContainer = styled.div`
   display: flex;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 12px;
   justify-content: center;
 `
 
 const Button = styled.button<{ primary?: boolean }>`
-  padding: 18px 40px;
-  font-size: 22px;
+  padding: 14px 24px;
+  font-size: 17px;
   font-weight: bold;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
   text-transform: uppercase;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
 
-  ${props => props.primary ? `
+  ${props =>
+    props.primary
+      ? `
     background: linear-gradient(135deg, ${props.theme.colors.neonCyan}, ${props.theme.colors.neonMagenta});
     color: ${props.theme.colors.bgPrimary};
-
-    &:hover {
-      transform: scale(1.05);
-      box-shadow: 
-        0 0 30px rgba(0, 240, 255, 0.6),
-        0 0 50px rgba(255, 0, 255, 0.4);
-    }
-  ` : `
-    background: rgba(26, 26, 46, 0.8);
+  `
+      : `
+    background: rgba(26, 26, 46, 0.85);
     color: ${props.theme.colors.neonCyan};
     border: 2px solid ${props.theme.colors.neonCyan};
-
-    &:hover {
-      background: rgba(26, 26, 46, 1);
-      box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
-      transform: scale(1.05);
-    }
   `}
 
-  &:active {
-    transform: scale(0.98);
+  &:hover {
+    transform: scale(1.04);
   }
 `
 
 interface WinModalProps {
   playerName: string
   completionTime: number
-  lettersCollected: number
+  starsEarned: number
+  totalStars: number
+  summaryText: string
   onPlayAgain: () => void
   onMainMenu: () => void
   onNextLevel?: () => void
@@ -168,15 +158,17 @@ interface WinModalProps {
   maxLevel?: number
 }
 
-function WinModal({ 
-  playerName, 
-  completionTime, 
-  lettersCollected, 
-  onPlayAgain, 
+function WinModal({
+  playerName,
+  completionTime,
+  starsEarned,
+  totalStars,
+  summaryText,
+  onPlayAgain,
   onMainMenu,
   onNextLevel,
   currentLevel,
-  maxLevel
+  maxLevel,
 }: WinModalProps) {
   const formatTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60)
@@ -187,48 +179,53 @@ function WinModal({
   const isFinalLevel = currentLevel === maxLevel
 
   return (
-    <ModalOverlay>
-      <Modal>
-        <Content>
-          <Title>{isFinalLevel ? "🎊 GAME COMPLETE! 🎊" : "YOU WIN!"}</Title>
-          
-          <Message>
-            Congratulations, <PlayerHighlight>{playerName}</PlayerHighlight>!<br />
-            {isFinalLevel 
-              ? `You beat all ${maxLevel} levels! Amazing!`
-              : `You completed Level ${currentLevel}! You collected all {lettersCollected} letters!`
-            }
-          </Message>
-          
-          <Stats>
-            <StatItem>
-              <StatLabel>Completion Time:</StatLabel>
-              <StatValue>{formatTime(completionTime)}</StatValue>
-            </StatItem>
-            <StatItem>
-              <StatLabel>Letters Collected:</StatLabel>
-              <StatValue>{lettersCollected}</StatValue>
-            </StatItem>
-          </Stats>
+    <>
+      <ConfettiOverlay />
+      <ModalOverlay>
+        <Modal>
+          <Content>
+            <Title>{isFinalLevel ? '🎊 ПОБЕДА! 🎊' : 'УРОВЕНЬ ПРОЙДЕН!'}</Title>
 
-          <ButtonContainer>
-            {onNextLevel && !isFinalLevel && (
-              <Button primary onClick={onNextLevel}>
-                NEXT LEVEL →
+            <StarsRow>
+              {[1, 2, 3].map(idx => (
+                <StarIcon key={idx} earned={idx <= starsEarned} delay={idx * 0.15}>
+                  ⭐
+                </StarIcon>
+              ))}
+            </StarsRow>
+
+            <Message>
+              Умница, <PlayerHighlight>{playerName}</PlayerHighlight>!<br />
+              {summaryText}
+            </Message>
+
+            <Stats>
+              <StatItem>
+                <StatLabel>Время</StatLabel>
+                <StatValue>{formatTime(completionTime)}</StatValue>
+              </StatItem>
+              <StatItem>
+                <StatLabel>Всего звёзд</StatLabel>
+                <StatValue>⭐ {totalStars}</StatValue>
+              </StatItem>
+            </Stats>
+
+            <ButtonContainer>
+              {onNextLevel && !isFinalLevel && (
+                <Button primary onClick={onNextLevel}>
+                  ДАЛЬШЕ →
+                </Button>
+              )}
+              <Button primary={isFinalLevel || !onNextLevel} onClick={onPlayAgain}>
+                ЕЩЁ РАЗ
               </Button>
-            )}
-            <Button primary={isFinalLevel || !onNextLevel} onClick={onPlayAgain}>
-              PLAY AGAIN
-            </Button>
-            <Button onClick={onMainMenu}>
-              MAIN MENU
-            </Button>
-          </ButtonContainer>
-        </Content>
-      </Modal>
-    </ModalOverlay>
+              <Button onClick={onMainMenu}>МЕНЮ</Button>
+            </ButtonContainer>
+          </Content>
+        </Modal>
+      </ModalOverlay>
+    </>
   )
 }
 
 export default WinModal
-

@@ -1,209 +1,353 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import styled from 'styled-components'
+import styled, { keyframes, css } from 'styled-components'
 import Labyrinth from './Labyrinth'
 import Hero from './Hero'
 import Dragon from './Dragon'
 import Unicorn from './Unicorn'
 import MagicSparkles from './MagicSparkles'
+import TouchControls from './TouchControls'
+import { ParticleBurst, BurstEvent } from './ParticleBurst'
 import Timer from './Timer'
 import WinModal from './WinModal'
-import LettersCollectedModal from './LettersCollectedModal'
-import { generateLabyrinth } from '../game-logic/labyrinthGenerator'
-import { 
-  moveHero, 
-  checkWin, 
-  checkLetterCollection, 
+import { generateLabyrinth, spawnMathCollectibles } from '../game-logic/labyrinthGenerator'
+import {
+  moveHero,
+  getDirectionFromKey,
+  evaluateCollectibleStep,
+  getNextExpectedChar,
+  checkWin,
   canFinish,
   checkDragonCollision,
   isInSafeRoom,
   moveEnemy,
-  moveUnicorn
+  moveUnicorn,
 } from '../game-logic/heroController'
+import { buildLevelChallenge, calculateStars } from '../game-logic/educationalContent'
+import { computeCellSize, detectTouchDevice } from '../game-logic/boardScaling'
+import { speakWord } from '../game-logic/speechSystem'
 import { getLevelConfig, MAX_LEVEL } from '../game-logic/levelConfig'
 import { soundSystem } from '../game-logic/soundSystem'
-import { Labyrinth as LabyrinthType, Letter, Enemy, Position, Unicorn as UnicornType } from '../types/game.types'
+import { WORLD_THEMES } from '../styles/worldThemes'
+import {
+  Direction,
+  GameMode,
+  HeroSkin,
+  Labyrinth as LabyrinthType,
+  Letter,
+  Enemy,
+  Position,
+  Unicorn as UnicornType,
+  LevelChallenge,
+} from '../types/game.types'
 
-const BoardContainer = styled.div`
+const shakeAnim = keyframes`
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-8px, 4px); }
+  40% { transform: translate(8px, -4px); }
+  60% { transform: translate(-6px, -3px); }
+  80% { transform: translate(6px, 3px); }
+`
+
+const BoardContainer = styled.div<{ bgGradient: string }>`
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px;
-  background: radial-gradient(circle at center, ${props => props.theme.colors.bgSecondary} 0%, ${props => props.theme.colors.bgPrimary} 100%);
-  overflow-y: auto;
+  justify-content: flex-start;
+  padding: 10px 12px;
+  background: ${props => props.bgGradient};
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
 `
 
-const Header = styled.div`
+const Header = styled.div<{ borderColor: string }>`
   display: flex;
   justify-content: space-between;
   align-items: center;
-  width: 100%;
-  max-width: 1000px;
-  margin-bottom: 20px;
-  padding: 15px 30px;
-  background: rgba(26, 26, 46, 0.7);
-  border: 2px solid ${props => props.theme.colors.neonCyan};
-  border-radius: 8px;
-  box-shadow: 0 0 15px rgba(0, 240, 255, 0.3);
-`
-
-const PlayerInfo = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 18px;
-`
-
-const PlayerLabel = styled.span`
-  color: ${props => props.theme.colors.textSecondary};
-`
-
-const PlayerName = styled.span`
-  color: ${props => props.theme.colors.neonCyan};
-  font-weight: bold;
-  font-size: 20px;
-  text-shadow: 0 0 10px ${props => props.theme.colors.neonCyan};
-`
-
-const MiddleSection = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   gap: 10px;
+  width: 100%;
+  max-width: 1020px;
+  margin-bottom: 10px;
+  padding: 10px 16px;
+  background: rgba(16, 20, 42, 0.78);
+  border: 2px solid ${props => props.borderColor};
+  border-radius: 12px;
+  box-shadow: 0 0 18px rgba(0, 240, 255, 0.22);
+  flex-wrap: wrap;
 `
 
-const LevelBadge = styled.div`
-  font-size: 24px;
-  font-weight: bold;
-  color: ${props => props.theme.colors.neonMagenta};
-  text-shadow: ${props => props.theme.shadows.neonMagenta};
+const ChallengeBox = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
 `
 
-const MusicButton = styled.button<{ isPlaying: boolean }>`
-  padding: 8px 16px;
-  font-size: 24px;
-  background: ${props => props.isPlaying 
-    ? `linear-gradient(135deg, ${props.theme.colors.neonCyan}, ${props.theme.colors.neonMagenta})`
-    : 'rgba(26, 26, 46, 0.8)'};
-  border: 2px solid ${props => props.isPlaying ? props.theme.colors.neonCyan : props.theme.colors.textSecondary};
-  border-radius: 50%;
-  width: 50px;
-  height: 50px;
-  cursor: pointer;
-  transition: all 0.3s ease;
+const PromptRow = styled.div`
   display: flex;
   align-items: center;
-  justify-content: center;
-
-  &:hover {
-    transform: scale(1.1);
-    box-shadow: 0 0 20px rgba(0, 240, 255, 0.5);
-  }
-
-  &:active {
-    transform: scale(0.95);
-  }
-`
-
-const LettersProgress = styled.div`
-  display: flex;
   gap: 8px;
-  align-items: center;
-  font-size: 16px;
-  color: ${props => props.theme.colors.textSecondary};
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+`
+
+const MathEquation = styled.span`
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(0, 240, 255, 0.25), rgba(255, 0, 255, 0.25));
+  border: 1.5px solid #00f0ff;
+  font-size: 22px;
+  letter-spacing: 1px;
+  color: #ffffff;
+`
+
+const SpeakButton = styled.button`
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #00f0ff;
+  background: rgba(0, 240, 255, 0.16);
+  color: #ffffff;
+  font-size: 15px;
+  cursor: pointer;
 `
 
 const LetterDisplay = styled.div`
   display: flex;
-  gap: 5px;
+  gap: 4px;
+  flex-wrap: wrap;
 `
 
-const LetterBadge = styled.span<{ collected: boolean }>`
+const LetterBadge = styled.span<{ collected: boolean; isNext: boolean }>`
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
-  font-weight: bold;
-  font-size: 16px;
-  background: ${props => props.collected 
-    ? `linear-gradient(135deg, ${props.theme.colors.neonMagenta}, ${props.theme.colors.neonCyan})`
-    : props.theme.colors.bgSecondary};
-  color: ${props => props.collected ? props.theme.colors.bgPrimary : props.theme.colors.textSecondary};
-  border: 2px solid ${props => props.collected ? props.theme.colors.neonMagenta : props.theme.colors.textSecondary};
-  opacity: ${props => props.collected ? 1 : 0.5};
-  transition: all 0.3s ease;
-  text-shadow: ${props => props.collected ? 'none' : '0 0 5px rgba(255, 0, 255, 0.5)'};
+  min-width: 26px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-weight: 800;
+  font-size: 14px;
+  background: ${props =>
+    props.collected
+      ? 'linear-gradient(135deg, #34d399, #00f0ff)'
+      : props.isNext
+      ? 'rgba(251, 191, 36, 0.25)'
+      : 'rgba(30, 41, 59, 0.8)'};
+  color: ${props => (props.collected ? '#0a0a0a' : props.isNext ? '#fde047' : '#94a3b8')};
+  border: 2px solid ${props => (props.collected ? '#34d399' : props.isNext ? '#fbbf24' : '#475569')};
+  transition: all 0.25s ease;
 `
 
-const GameContainer = styled.div`
+const MiddleSection = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+`
+
+const LevelBadge = styled.div<{ accent: string }>`
+  font-size: 17px;
+  font-weight: 800;
+  color: ${props => props.accent};
+  text-shadow: 0 0 10px ${props => props.accent};
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+`
+
+const WorldLabel = styled.span`
+  font-size: 11px;
+  color: #cbd5e1;
+  font-weight: 600;
+`
+
+const IconButton = styled.button<{ active?: boolean }>`
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 18px;
+  background: ${props =>
+    props.active
+      ? 'linear-gradient(135deg, rgba(0, 240, 255, 0.35), rgba(255, 0, 255, 0.35))'
+      : 'rgba(26, 26, 46, 0.85)'};
+  border: 2px solid ${props => (props.active ? '#00f0ff' : '#64748b')};
+  color: #ffffff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+`
+
+const GameContainer = styled.div<{
+  borderColor: string
+  glowColor: string
+  shaking: boolean
+}>`
   position: relative;
   display: inline-block;
-  border: 3px solid ${props => props.theme.colors.neonMagenta};
-  border-radius: 8px;
-  box-shadow: 
-    0 0 30px rgba(255, 0, 255, 0.5),
-    inset 0 0 20px rgba(255, 0, 255, 0.1);
-  background-color: ${props => props.theme.colors.bgPrimary};
+  border: 3px solid ${props => props.borderColor};
+  border-radius: 10px;
+  box-shadow: 0 0 28px ${props => props.glowColor};
+  background-color: #0a0a0a;
+  touch-action: none;
+  ${props =>
+    props.shaking &&
+    css`
+      animation: ${shakeAnim} 0.4s ease-in-out;
+      border-color: #ef4444;
+      box-shadow: 0 0 36px rgba(239, 68, 68, 0.85);
+    `}
 `
 
 const Instruction = styled.div`
-  margin-top: 15px;
+  margin-top: 8px;
   text-align: center;
-  font-size: 16px;
-  color: ${props => props.theme.colors.neonOrange};
-  text-shadow: ${props => props.theme.shadows.neonOrange};
-  max-width: 600px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fde047;
+  text-shadow: 0 0 8px rgba(253, 224, 71, 0.4);
+  max-width: 720px;
+  min-height: 22px;
 `
+
+const PRAISE_WORDS = ['Super!', 'Klasse!', 'Молодец!', 'Ура!', 'Toll!']
 
 interface GameBoardProps {
   playerName: string
+  gameMode: GameMode
+  heroSkin: HeroSkin
+  dpadSide: 'right' | 'left'
+  totalStars: number
+  onToggleDpadSide: () => void
+  onLevelWin: (mode: GameMode, level: number, stars: number) => void
   onRestart: () => void
 }
 
-function GameBoard({ playerName, onRestart }: GameBoardProps) {
-  const [currentLevel, setCurrentLevel] = useState(1)
-  const levelConfig = getLevelConfig(currentLevel)
-  
-  // Generate labyrinth on mount with player's name letters
-  const [labyrinth, setLabyrinth] = useState<LabyrinthType>(() => 
-    generateLabyrinth(
-      levelConfig.mazeSize, 
-      levelConfig.mazeSize, 
-      playerName,
-      levelConfig.safeRoomCount,
-      levelConfig.enemyCount
-    )
+function createLevelState(level: number, mode: GameMode, playerName: string) {
+  const config = getLevelConfig(level)
+  const challenge = buildLevelChallenge(mode, level, playerName)
+  const firstMathProblem = challenge.mathProblems?.[0]
+  const labyrinth = generateLabyrinth(
+    config.mazeSize,
+    config.mazeSize,
+    challenge.targetWord || playerName,
+    config.safeRoomCount,
+    config.enemyCount,
+    {
+      ordered: challenge.ordered,
+      mathProblem: firstMathProblem,
+    }
   )
-  
-  const [heroPosition, setHeroPosition] = useState(labyrinth.start)
+  return { config, challenge, labyrinth }
+}
+
+function GameBoard({
+  playerName,
+  gameMode,
+  heroSkin,
+  dpadSide,
+  totalStars,
+  onToggleDpadSide,
+  onLevelWin,
+  onRestart,
+}: GameBoardProps) {
+  const [currentLevel, setCurrentLevel] = useState(1)
+  const initialSetupRef = useRef<ReturnType<typeof createLevelState> | null>(null)
+  if (!initialSetupRef.current) {
+    initialSetupRef.current = createLevelState(1, gameMode, playerName)
+  }
+
+  const [challenge, setChallenge] = useState<LevelChallenge>(initialSetupRef.current.challenge)
+  const [mathIndex, setMathIndex] = useState(0)
+  const [mathSolvedCount, setMathSolvedCount] = useState(0)
+  const [labyrinth, setLabyrinth] = useState<LabyrinthType>(initialSetupRef.current.labyrinth)
+  const [heroPosition, setHeroPosition] = useState<Position>(initialSetupRef.current.labyrinth.start)
+  const [heroDirection, setHeroDirection] = useState<Direction>('right')
+  const [stepToggle, setStepToggle] = useState(false)
+  const [heroTrail, setHeroTrail] = useState<Position[]>([])
   const [isGameActive, setIsGameActive] = useState(true)
   const [hasWon, setHasWon] = useState(false)
   const [completionTime, setCompletionTime] = useState(0)
-  const [letters, setLetters] = useState<Letter[]>(labyrinth.letters)
-  const [enemies, setEnemies] = useState<Enemy[]>(labyrinth.enemies)
-  const [unicorn, setUnicorn] = useState<UnicornType | null>(labyrinth.unicorn)
-  const [showCelebration, setShowCelebration] = useState(false)
+  const [earnedStars, setEarnedStars] = useState(3)
+  const [mistakes, setMistakes] = useState(0)
+  const [dragonHits, setDragonHits] = useState(0)
+  const [letters, setLetters] = useState<Letter[]>(initialSetupRef.current.labyrinth.letters)
+  const [enemies, setEnemies] = useState<Enemy[]>(initialSetupRef.current.labyrinth.enemies)
+  const [unicorn, setUnicorn] = useState<UnicornType | null>(initialSetupRef.current.labyrinth.unicorn)
   const [isRespawning, setIsRespawning] = useState(false)
+  const [isShaking, setIsShaking] = useState(false)
   const [isMusicPlaying, setIsMusicPlaying] = useState(false)
   const [magicSparklesPosition, setMagicSparklesPosition] = useState<Position | null>(null)
-  
-  const enemyIntervalRef = useRef<number | null>(null)
+  const [bursts, setBursts] = useState<BurstEvent[]>([])
+  const [wrongTileId, setWrongTileId] = useState<string | null>(null)
+  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null)
+  const [showTouchPad, setShowTouchPad] = useState<boolean>(() => detectTouchDevice())
 
-  // Start music when component mounts or level changes
+  const levelConfig = getLevelConfig(currentLevel)
+  const palette = WORLD_THEMES[levelConfig.worldTheme]
+
+  const [viewport, setViewport] = useState(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1024,
+    height: typeof window !== 'undefined' ? window.innerHeight : 768,
+  }))
+
   useEffect(() => {
-    soundSystem.stopBackgroundMusic() // Stop previous level's music
-    soundSystem.startBackgroundMusic(currentLevel) // Start new level's music
-    setIsMusicPlaying(true)
-    
+    const handleResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight })
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
+
+  const cellSize = computeCellSize(viewport.width, viewport.height, levelConfig.mazeSize, showTouchPad)
+
+  const enemyIntervalRef = useRef<number | null>(null)
+  const burstIdRef = useRef(0)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+
+  const spawnBurst = useCallback(
+    (position: Position, text: string, color: string) => {
+      burstIdRef.current += 1
+      const id = burstIdRef.current
+      setBursts(prev => [...prev, { id, position, text, color, colors: palette.particleColors }])
+    },
+    [palette.particleColors]
+  )
+
+  const removeBurst = useCallback((id: number) => {
+    setBursts(prev => prev.filter(b => b.id !== id))
+  }, [])
+
+  const showTempFeedback = useCallback((msg: string) => {
+    setFeedbackBanner(msg)
+    window.setTimeout(() => {
+      setFeedbackBanner(prev => (prev === msg ? null : prev))
+    }, 1800)
+  }, [])
+
+  // Speak word automatically when starting a German/Russian/Bilingual level
+  useEffect(() => {
+    if (challenge.speechText && challenge.speechLang) {
+      const t = window.setTimeout(() => {
+        speakWord(challenge.speechText!, challenge.speechLang!)
+      }, 350)
+      return () => window.clearTimeout(t)
+    }
+  }, [challenge])
+
+  // Start background music per level
+  useEffect(() => {
+    soundSystem.stopBackgroundMusic()
+    soundSystem.startBackgroundMusic(currentLevel)
+    setIsMusicPlaying(!soundSystem.getMuted())
     return () => {
       soundSystem.stopBackgroundMusic()
     }
   }, [currentLevel])
 
-  // Enemy movement logic
+  // Enemy movement
   useEffect(() => {
     if (!isGameActive || enemies.length === 0 || isRespawning) {
       if (enemyIntervalRef.current) {
@@ -213,12 +357,8 @@ function GameBoard({ playerName, onRestart }: GameBoardProps) {
       return
     }
 
-    enemyIntervalRef.current = setInterval(() => {
-      setEnemies(prevEnemies => 
-        prevEnemies.map(enemy => 
-          moveEnemy(enemy, labyrinth.maze)
-        )
-      )
+    enemyIntervalRef.current = window.setInterval(() => {
+      setEnemies(prevEnemies => prevEnemies.map(enemy => moveEnemy(enemy, labyrinth.maze)))
     }, levelConfig.enemySpeed)
 
     return () => {
@@ -226,23 +366,23 @@ function GameBoard({ playerName, onRestart }: GameBoardProps) {
         clearInterval(enemyIntervalRef.current)
       }
     }
-  }, [isGameActive, enemies.length, labyrinth.maze, labyrinth.safeRooms, levelConfig.enemySpeed, isRespawning])
+  }, [isGameActive, enemies.length, labyrinth.maze, levelConfig.enemySpeed, isRespawning])
 
-  // Unicorn movement (slower than dragons, moves every 800ms)
+  // Unicorn movement
   useEffect(() => {
     if (!isGameActive || !unicorn || isRespawning) return
 
-    const unicornInterval = setInterval(() => {
+    const unicornInterval = window.setInterval(() => {
       setUnicorn(prevUnicorn => {
         if (!prevUnicorn) return null
         return moveUnicorn(prevUnicorn, labyrinth.maze, labyrinth.safeRooms, heroPosition)
       })
-    }, 800) // Slower movement than dragons
+    }, 800)
 
     return () => clearInterval(unicornInterval)
   }, [isGameActive, unicorn, labyrinth.maze, labyrinth.safeRooms, heroPosition, isRespawning])
 
-  // Check if unicorn touches dragon - unicorn protects hero!
+  // Unicorn protects hero from dragons
   useEffect(() => {
     if (!unicorn || enemies.length === 0) return
 
@@ -251,240 +391,391 @@ function GameBoard({ playerName, onRestart }: GameBoardProps) {
     )
 
     if (touchedDragonIndex !== -1) {
-      // Unicorn magic! Dragon disappears with sparkles
       setMagicSparklesPosition(unicorn)
       soundSystem.playUnicornMagicSound()
-      
-      // Remove the dragon
-      setEnemies(prevEnemies => 
-        prevEnemies.filter((_, index) => index !== touchedDragonIndex)
-      )
+      spawnBurst(unicorn, '🦄 Магия!', '#ff69b4')
+      setEnemies(prevEnemies => prevEnemies.filter((_, index) => index !== touchedDragonIndex))
     }
-  }, [enemies, unicorn])
+  }, [enemies, unicorn, spawnBurst])
 
-  // Check for dragon collision and unicorn touch
+  const handleDragonCaught = useCallback(() => {
+    setIsRespawning(true)
+    setIsGameActive(false)
+    setIsShaking(true)
+    setDragonHits(prev => prev + 1)
+    soundSystem.playDragonCatchSound()
+
+    window.setTimeout(() => {
+      setIsShaking(false)
+      setHeroPosition(labyrinth.start)
+      setHeroTrail([])
+      setIsRespawning(false)
+      setIsGameActive(true)
+    }, 550)
+  }, [labyrinth.start])
+
+  // Dragon collision & unicorn touch
   useEffect(() => {
     if (!isGameActive || isRespawning || hasWon) return
 
-    // Check if hero touched the unicorn (magical friend!)
-    if (unicorn && 
-        heroPosition.x === unicorn.x && 
-        heroPosition.y === unicorn.y) {
+    if (unicorn && heroPosition.x === unicorn.x && heroPosition.y === unicorn.y) {
       setMagicSparklesPosition(heroPosition)
       soundSystem.playUnicornMagicSound()
     }
 
-    // Check if hero is in a safe room (dragons can't harm here)
     if (isInSafeRoom(heroPosition, labyrinth.safeRooms)) {
       return
     }
 
-    // Check collision with dragons
     if (checkDragonCollision(heroPosition, enemies)) {
       handleDragonCaught()
     }
-  }, [heroPosition, enemies, isGameActive, labyrinth.safeRooms, unicorn, isRespawning, hasWon])
+  }, [heroPosition, enemies, isGameActive, labyrinth.safeRooms, unicorn, isRespawning, hasWon, handleDragonCaught])
 
-  const handleDragonCaught = () => {
-    setIsRespawning(true)
-    setIsGameActive(false)
-    soundSystem.playDragonCatchSound()
-    
-    // Flash effect or animation here could be added
-    setTimeout(() => {
-      setHeroPosition(labyrinth.start)
-      setIsRespawning(false)
-      setIsGameActive(true)
-    }, 500)
+  const isMathMode = gameMode === 'math'
+  const totalMathProblems = challenge.mathProblems?.length || 0
+  const allChallengeDone = isMathMode ? mathSolvedCount >= totalMathProblems : canFinish(letters)
+
+  const handleMoveDirection = useCallback(
+    (direction: Direction) => {
+      if (!isGameActive || hasWon || isRespawning) return
+      soundSystem.unlockAudio()
+
+      const newPosition = moveHero(heroPosition, direction, labyrinth)
+      setHeroDirection(direction)
+
+      if (!newPosition) return
+
+      setHeroPosition(newPosition)
+      setStepToggle(prev => !prev)
+      setHeroTrail(prev => [...prev.slice(-7), heroPosition])
+
+      let updatedLetters = letters
+      let readyToFinish = allChallengeDone
+
+      const result = evaluateCollectibleStep(newPosition, letters, challenge.ordered)
+
+      if (result.status === 'collected') {
+        soundSystem.playCollectSound()
+        const praise = PRAISE_WORDS[(newPosition.x + newPosition.y) % PRAISE_WORDS.length]
+
+        if (isMathMode && challenge.mathProblems) {
+          const nextSolved = mathSolvedCount + 1
+          setMathSolvedCount(nextSolved)
+          spawnBurst(newPosition, `${result.letter.char} ✓ ${praise}`, '#34d399')
+
+          if (nextSolved < totalMathProblems) {
+            const nextProblem = challenge.mathProblems[nextSolved]
+            setMathIndex(nextSolved)
+            const nextTiles = spawnMathCollectibles(
+              labyrinth.maze,
+              nextProblem,
+              labyrinth.start,
+              labyrinth.finish,
+              labyrinth.safeRooms,
+              newPosition
+            )
+            setLetters(nextTiles)
+            updatedLetters = nextTiles
+            readyToFinish = false
+          } else {
+            setLetters(result.updatedLetters)
+            updatedLetters = result.updatedLetters
+            readyToFinish = true
+            showTempFeedback('🎉 Все примеры решены! Беги к финишу 🏁')
+          }
+        } else {
+          setLetters(result.updatedLetters)
+          updatedLetters = result.updatedLetters
+          spawnBurst(newPosition, `${result.letter.char} ✨`, palette.accentPrimary)
+          readyToFinish = canFinish(updatedLetters)
+          if (readyToFinish) {
+            if (challenge.speechText && challenge.speechLang) {
+              speakWord(challenge.speechText, challenge.speechLang)
+            }
+            showTempFeedback('🎉 Отлично! Все буквы собраны — беги к финишу 🏁')
+          }
+        }
+      } else if (result.status === 'wrong_order') {
+        soundSystem.playWrongSound()
+        setMistakes(prev => prev + 1)
+        setWrongTileId(result.letter.id)
+        showTempFeedback(`Сначала найди букву «${result.expectedChar}»!`)
+        window.setTimeout(() => setWrongTileId(null), 500)
+      } else if (result.status === 'wrong_answer') {
+        soundSystem.playWrongSound()
+        setMistakes(prev => prev + 1)
+        setWrongTileId(result.letter.id)
+        showTempFeedback(`Число ${result.letter.char} не подходит — попробуй другое!`)
+        window.setTimeout(() => setWrongTileId(null), 500)
+      }
+
+      if (checkWin(newPosition, labyrinth.finish, updatedLetters, readyToFinish)) {
+        const stars = calculateStars(completionTime, mistakes, dragonHits)
+        setEarnedStars(stars)
+        onLevelWin(gameMode, currentLevel, stars)
+        soundSystem.playCelebrationMusic()
+        soundSystem.playWinSound()
+        setHasWon(true)
+        setIsGameActive(false)
+      }
+    },
+    [
+      isGameActive,
+      hasWon,
+      isRespawning,
+      heroPosition,
+      labyrinth,
+      letters,
+      allChallengeDone,
+      challenge,
+      isMathMode,
+      mathSolvedCount,
+      totalMathProblems,
+      spawnBurst,
+      palette.accentPrimary,
+      showTempFeedback,
+      completionTime,
+      mistakes,
+      dragonHits,
+      onLevelWin,
+      gameMode,
+      currentLevel,
+    ]
+  )
+
+  // Keyboard listener (Arrows + WASD)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const dir = getDirectionFromKey(e.key)
+      if (dir) {
+        e.preventDefault()
+        handleMoveDirection(dir)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handleMoveDirection])
+
+  // Swipe gesture support on the game board
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0]
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (!touchStartRef.current) return
+    const touch = e.changedTouches[0]
+    const dx = touch.clientX - touchStartRef.current.x
+    const dy = touch.clientY - touchStartRef.current.y
+    touchStartRef.current = null
+
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return
+    if (Math.abs(dx) > Math.abs(dy)) {
+      handleMoveDirection(dx > 0 ? 'right' : 'left')
+    } else {
+      handleMoveDirection(dy > 0 ? 'down' : 'up')
+    }
+  }
+
+  const loadLevel = (targetLevel: number) => {
+    const setup = createLevelState(targetLevel, gameMode, playerName)
+    setCurrentLevel(targetLevel)
+    setChallenge(setup.challenge)
+    setMathIndex(0)
+    setMathSolvedCount(0)
+    setLabyrinth(setup.labyrinth)
+    setHeroPosition(setup.labyrinth.start)
+    setHeroTrail([])
+    setLetters(setup.labyrinth.letters)
+    setEnemies(setup.labyrinth.enemies)
+    setUnicorn(setup.labyrinth.unicorn)
+    setIsGameActive(true)
+    setHasWon(false)
+    setCompletionTime(0)
+    setMistakes(0)
+    setDragonHits(0)
+    setIsRespawning(false)
+    setFeedbackBanner(null)
+  }
+
+  const handleNextLevel = () => {
+    if (currentLevel + 1 > MAX_LEVEL) {
+      onRestart()
+      return
+    }
+    loadLevel(currentLevel + 1)
   }
 
   const toggleMusic = () => {
+    soundSystem.unlockAudio()
     const muted = soundSystem.toggleMute(currentLevel)
     setIsMusicPlaying(!muted)
   }
 
-  // Handle keyboard controls
-  const handleKeyPress = useCallback((e: KeyboardEvent) => {
-    if (!isGameActive || hasWon || isRespawning) return
+  const orderedLetters = challenge.ordered
+    ? [...letters].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))
+    : letters
 
-    const key = e.key
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
-      e.preventDefault()
-      
-      const newPosition = moveHero(heroPosition, key, labyrinth)
-      if (newPosition) {
-        setHeroPosition(newPosition)
-        
-      // Check if player collected a letter
-      const collectedLetter = checkLetterCollection(newPosition, letters)
-      if (collectedLetter) {
-        soundSystem.playCollectSound()
-        setLetters(prevLetters => 
-          prevLetters.map(l => 
-            l.x === collectedLetter.x && l.y === collectedLetter.y 
-              ? { ...l, collected: true }
-              : l
-          )
-        )
-      }
-
-      // Check if player reached the finish with all letters collected
-      if (checkWin(newPosition, labyrinth.finish, letters)) {
-        // Play celebration music and win sound
-        soundSystem.playCelebrationMusic()
-        soundSystem.playWinSound()
-        setShowCelebration(true) // Show celebration modal on win!
-        setHasWon(true)
-        setIsGameActive(false)
-      }
-      }
-    }
-  }, [heroPosition, labyrinth, isGameActive, hasWon, letters, isRespawning])
-
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyPress)
-    return () => window.removeEventListener('keydown', handleKeyPress)
-  }, [handleKeyPress])
-
-  const handleTimerUpdate = (time: number) => {
-    setCompletionTime(time)
-  }
-
-  const handleNextLevel = () => {
-    const nextLevel = currentLevel + 1
-    if (nextLevel > MAX_LEVEL) {
-      // Beat the game! Go back to main menu
-      onRestart()
-      return
-    }
-
-    setCurrentLevel(nextLevel)
-    const nextLevelConfig = getLevelConfig(nextLevel)
-    const newLabyrinth = generateLabyrinth(
-      nextLevelConfig.mazeSize,
-      nextLevelConfig.mazeSize,
-      playerName,
-      nextLevelConfig.safeRoomCount,
-      nextLevelConfig.enemyCount
-    )
-    
-    setLabyrinth(newLabyrinth)
-    setHeroPosition(newLabyrinth.start)
-    setLetters(newLabyrinth.letters)
-    setEnemies(newLabyrinth.enemies)
-    setUnicorn(newLabyrinth.unicorn)
-    setIsGameActive(true)
-    setHasWon(false)
-    setCompletionTime(0)
-    setShowCelebration(false)
-    setIsRespawning(false)
-  }
-
-  const handlePlayAgain = () => {
-    // Restart current level
-    const newLabyrinth = generateLabyrinth(
-      levelConfig.mazeSize,
-      levelConfig.mazeSize,
-      playerName,
-      levelConfig.safeRoomCount,
-      levelConfig.enemyCount
-    )
-    
-    setLabyrinth(newLabyrinth)
-    setHeroPosition(newLabyrinth.start)
-    setLetters(newLabyrinth.letters)
-    setEnemies(newLabyrinth.enemies)
-    setUnicorn(newLabyrinth.unicorn)
-    setIsGameActive(true)
-    setHasWon(false)
-    setCompletionTime(0)
-    setShowCelebration(false)
-    setIsRespawning(false)
-  }
-
-  const handleCelebrationContinue = () => {
-    setShowCelebration(false)
-    // After celebration, show the win modal with stats
-    // (hasWon is already true, so WinModal will show)
-  }
-
-  const allLettersCollected = canFinish(letters)
-  const collectedCount = letters.filter(l => l.collected).length
+  const nextExpectedChar = challenge.ordered ? getNextExpectedChar(letters) : null
+  const currentMathProblem = challenge.mathProblems?.[mathIndex]
   const heroInSafeRoom = isInSafeRoom(heroPosition, labyrinth.safeRooms)
 
+  const summaryText = isMathMode
+    ? `Ты решила все ${totalMathProblems} примера на уровне ${currentLevel}!`
+    : challenge.targetWord
+    ? `Слово «${challenge.targetWord}» собрано! Уровень ${currentLevel} пройден!`
+    : `Уровень ${currentLevel} пройден!`
+
   return (
-    <BoardContainer>
-      <Header>
-        <PlayerInfo>
-          <PlayerLabel>Player:</PlayerLabel>
-          <PlayerName>{playerName}</PlayerName>
-          <LettersProgress>
-            Letters: {collectedCount} / {letters.length}
+    <BoardContainer bgGradient={palette.bgGradient}>
+      <Header borderColor={palette.accentPrimary}>
+        <ChallengeBox>
+          <PromptRow>
+            {isMathMode && currentMathProblem ? (
+              <>
+                <MathEquation>
+                  {allChallengeDone ? '✓ Готово!' : currentMathProblem.prompt}
+                </MathEquation>
+                <span style={{ fontSize: '14px', color: '#94a3b8' }}>
+                  ({mathSolvedCount}/{totalMathProblems})
+                </span>
+              </>
+            ) : (
+              <>
+                <span>{challenge.displayPrompt}</span>
+                {challenge.speechText && challenge.speechLang && (
+                  <SpeakButton
+                    type="button"
+                    onClick={() => speakWord(challenge.speechText!, challenge.speechLang!)}
+                    title="Послушать слово"
+                  >
+                    🔊
+                  </SpeakButton>
+                )}
+              </>
+            )}
+          </PromptRow>
+
+          {!isMathMode && (
             <LetterDisplay>
-              {letters.map((letter, index) => (
-                <LetterBadge key={index} collected={letter.collected}>
-                  {letter.char}
-                </LetterBadge>
-              ))}
+              {orderedLetters.map((letter, idx) => {
+                const isNext =
+                  challenge.ordered &&
+                  !letter.collected &&
+                  orderedLetters.findIndex(l => !l.collected) === idx
+                // In bilingual mode, hide uncollected letters as '?' to test spelling!
+                const displayChar =
+                  gameMode === 'bilingual' && !letter.collected ? '?' : letter.char
+                return (
+                  <LetterBadge key={letter.id} collected={letter.collected} isNext={isNext}>
+                    {displayChar}
+                  </LetterBadge>
+                )
+              })}
             </LetterDisplay>
-          </LettersProgress>
-        </PlayerInfo>
+          )}
+        </ChallengeBox>
+
         <MiddleSection>
-          <LevelBadge>LEVEL {currentLevel}</LevelBadge>
-          <MusicButton 
-            onClick={toggleMusic} 
-            isPlaying={isMusicPlaying}
-            title={isMusicPlaying ? "Mute Music" : "Play Music"}
+          <LevelBadge accent={palette.accentSecondary}>
+            <span>УРОВЕНЬ {currentLevel}</span>
+            <WorldLabel>
+              {palette.emoji} {palette.name}
+            </WorldLabel>
+          </LevelBadge>
+          <IconButton
+            type="button"
+            active={isMusicPlaying}
+            onClick={toggleMusic}
+            title={isMusicPlaying ? 'Выключить музыку' : 'Включить музыку'}
           >
             {isMusicPlaying ? '🎵' : '🔇'}
-          </MusicButton>
+          </IconButton>
+          <IconButton
+            type="button"
+            active={showTouchPad}
+            onClick={() => setShowTouchPad(prev => !prev)}
+            title="Кнопки управления на экране"
+          >
+            🎮
+          </IconButton>
+          <IconButton type="button" onClick={onRestart} title="Главное меню">
+            🏠
+          </IconButton>
         </MiddleSection>
-        <Timer isActive={isGameActive && !isRespawning} onTimeUpdate={handleTimerUpdate} />
+
+        <Timer isActive={isGameActive && !isRespawning} onTimeUpdate={setCompletionTime} />
       </Header>
 
-      <GameContainer>
-        <Labyrinth 
-          maze={labyrinth.maze} 
+      <GameContainer
+        borderColor={palette.boardBorder}
+        glowColor={palette.boardGlow}
+        shaking={isShaking}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+      >
+        <Labyrinth
+          maze={labyrinth.maze}
           start={labyrinth.start}
           finish={labyrinth.finish}
           letters={letters}
           safeRooms={labyrinth.safeRooms}
-          canFinish={allLettersCollected}
+          canFinish={allChallengeDone}
+          cellSize={cellSize}
+          palette={palette}
+          nextExpectedChar={gameMode === 'bilingual' ? null : nextExpectedChar}
+          wrongTileId={wrongTileId}
+          heroTrail={heroTrail}
         />
-        <Hero position={heroPosition} />
+        <Hero
+          position={heroPosition}
+          cellSize={cellSize}
+          direction={heroDirection}
+          skin={heroSkin}
+          stepToggle={stepToggle}
+        />
         {enemies.map(enemy => (
-          <Dragon key={enemy.id} enemy={enemy} />
+          <Dragon key={enemy.id} enemy={enemy} cellSize={cellSize} />
         ))}
-        {unicorn && (
-          <Unicorn unicorn={unicorn} />
-        )}
+        {unicorn && <Unicorn unicorn={unicorn} cellSize={cellSize} />}
         {magicSparklesPosition && (
-          <MagicSparkles 
-            position={magicSparklesPosition} 
+          <MagicSparkles
+            position={magicSparklesPosition}
+            cellSize={cellSize}
             onComplete={() => setMagicSparklesPosition(null)}
           />
         )}
+        {bursts.map(burst => (
+          <ParticleBurst key={burst.id} burst={burst} cellSize={cellSize} onDone={removeBurst} />
+        ))}
       </GameContainer>
 
       <Instruction>
-        {isRespawning && "⚠️ Dragon caught you! Respawning..."}
-        {!isRespawning && !allLettersCollected && "Collect all your name letters!"}
-        {!isRespawning && allLettersCollected && "✅ All letters collected! Head to the finish! 🎯"}
-        {!isRespawning && heroInSafeRoom && enemies.length > 0 && " 🏠 You're safe here!"}
-        {!isRespawning && !heroInSafeRoom && enemies.length > 0 && " 🐉 Watch out for dragons!"}
-        {!isRespawning && unicorn && enemies.length > 0 && " 🦄 Unicorn protects you from dragons!"}
+        {isRespawning && '⚠️ Дракон поймал! Возвращаемся на старт...'}
+        {!isRespawning && feedbackBanner && feedbackBanner}
+        {!isRespawning && !feedbackBanner && !allChallengeDone && (challenge.hintText || 'Собери все цели!')}
+        {!isRespawning && !feedbackBanner && allChallengeDone && '✅ Всё собрано! Беги к финишу 🏁'}
+        {!isRespawning && heroInSafeRoom && enemies.length > 0 && ' 🏠 Ты в домике!'}
       </Instruction>
 
-      {showCelebration && hasWon && (
-        <LettersCollectedModal onContinue={handleCelebrationContinue} />
+      {showTouchPad && (
+        <TouchControls
+          onMove={handleMoveDirection}
+          side={dpadSide}
+          onToggleSide={onToggleDpadSide}
+          disabled={!isGameActive || hasWon || isRespawning}
+        />
       )}
 
-      {hasWon && !showCelebration && (
-        <WinModal 
+      {hasWon && (
+        <WinModal
           playerName={playerName}
           completionTime={completionTime}
-          lettersCollected={letters.length}
-          onPlayAgain={handlePlayAgain}
+          starsEarned={earnedStars}
+          totalStars={totalStars}
+          summaryText={summaryText}
+          onPlayAgain={() => loadLevel(currentLevel)}
           onMainMenu={onRestart}
           onNextLevel={currentLevel < MAX_LEVEL ? handleNextLevel : undefined}
           currentLevel={currentLevel}
@@ -496,4 +787,3 @@ function GameBoard({ playerName, onRestart }: GameBoardProps) {
 }
 
 export default GameBoard
-

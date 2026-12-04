@@ -11,14 +11,29 @@ class SoundSystem {
   private currentMusicInterval: number | null = null
 
   constructor() {
-    if (typeof window !== 'undefined') {
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)()
-      this.masterGain = this.audioContext.createGain()
-      this.masterGain.connect(this.audioContext.destination)
-      
-      this.musicGain = this.audioContext.createGain()
-      this.musicGain.gain.value = 0.3 // Background music volume
-      this.musicGain.connect(this.masterGain)
+    this.initAudioContext()
+  }
+
+  private initAudioContext(): void {
+    if (this.audioContext || typeof window === 'undefined') return
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return
+    this.audioContext = new AudioCtx()
+    this.masterGain = this.audioContext.createGain()
+    this.masterGain.connect(this.audioContext.destination)
+
+    this.musicGain = this.audioContext.createGain()
+    this.musicGain.gain.value = 0.3 // Background music volume
+    this.musicGain.connect(this.masterGain)
+  }
+
+  /**
+   * Unlocks Web Audio on iOS/iPad Safari after a user gesture.
+   */
+  unlockAudio(): void {
+    this.initAudioContext()
+    if (this.audioContext && this.audioContext.state === 'suspended') {
+      this.audioContext.resume().catch(() => {})
     }
   }
 
@@ -228,6 +243,7 @@ class SoundSystem {
 
   // Sound effects
   playCollectSound(): void {
+    this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
     const startTime = this.audioContext.currentTime
@@ -235,6 +251,16 @@ class SoundSystem {
     this.playNote(659.25, 0.12, startTime, 0.35) // E5
     this.playNote(783.99, 0.12, startTime + 0.08, 0.35) // G5
     this.playNote(1046.5, 0.15, startTime + 0.16, 0.35) // C6
+  }
+
+  playWrongSound(): void {
+    this.unlockAudio()
+    if (!this.audioContext || this.isMuted) return
+
+    const startTime = this.audioContext.currentTime
+    // Gentle soft boop (not harsh) for wrong letter/number
+    this.playNote(311.13, 0.12, startTime, 0.2)
+    this.playNote(261.63, 0.16, startTime + 0.1, 0.18)
   }
 
   playUnicornMagicSound(): void {
