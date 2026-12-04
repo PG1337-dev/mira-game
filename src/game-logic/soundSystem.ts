@@ -1,14 +1,19 @@
+import { getLevelTrack } from './musicTracks'
+
 /**
- * 8-bit Sound System using Web Audio API
- * Creates retro Japanese-style game music and sound effects
+ * Multi-voice Web Audio Synthesizer for Mira's Labyrinth.
+ * Plays warm, filtered 3-track music (lead + bass + sparkle chimes) unique to each level,
+ * plus crisp sound effects and iPad Safari audio unlock.
  */
 
 class SoundSystem {
   private audioContext: AudioContext | null = null
   private masterGain: GainNode | null = null
   private musicGain: GainNode | null = null
+  private musicFilter: BiquadFilterNode | null = null
   private isMuted: boolean = false
   private currentMusicInterval: number | null = null
+  private currentStep: number = 0
 
   constructor() {
     this.initAudioContext()
@@ -16,20 +21,28 @@ class SoundSystem {
 
   private initAudioContext(): void {
     if (this.audioContext || typeof window === 'undefined') return
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx) return
+
     this.audioContext = new AudioCtx()
     this.masterGain = this.audioContext.createGain()
+    this.masterGain.gain.value = 0.85
     this.masterGain.connect(this.audioContext.destination)
 
+    // Warm low-pass filter so square/triangle synths sound cozy and pleasant, not harsh
+    this.musicFilter = this.audioContext.createBiquadFilter()
+    this.musicFilter.type = 'lowpass'
+    this.musicFilter.frequency.value = 2400
+    this.musicFilter.Q.value = 0.8
+    this.musicFilter.connect(this.masterGain)
+
     this.musicGain = this.audioContext.createGain()
-    this.musicGain.gain.value = 0.3 // Background music volume
-    this.musicGain.connect(this.masterGain)
+    this.musicGain.gain.value = 0.28
+    this.musicGain.connect(this.musicFilter)
   }
 
-  /**
-   * Unlocks Web Audio on iOS/iPad Safari after a user gesture.
-   */
   unlockAudio(): void {
     this.initAudioContext()
     if (this.audioContext && this.audioContext.state === 'suspended') {
@@ -37,201 +50,77 @@ class SoundSystem {
     }
   }
 
-  private createOscillator(frequency: number, type: OscillatorType = 'square'): OscillatorNode | null {
-    if (!this.audioContext) return null
-    
-    const oscillator = this.audioContext.createOscillator()
-    oscillator.type = type
-    oscillator.frequency.value = frequency
-    return oscillator
+  private playSynthNote(
+    frequency: number,
+    duration: number,
+    startTime: number,
+    volume: number,
+    type: OscillatorType,
+    destination: AudioNode
+  ): void {
+    if (!this.audioContext || this.isMuted || frequency <= 0) return
+
+    const osc = this.audioContext.createOscillator()
+    osc.type = type
+    osc.frequency.setValueAtTime(frequency, startTime)
+
+    const gain = this.audioContext.createGain()
+    gain.gain.setValueAtTime(0.0001, startTime)
+    gain.gain.linearRampToValueAtTime(volume, startTime + 0.015)
+    gain.gain.exponentialRampToValueAtTime(0.0008, startTime + duration)
+
+    osc.connect(gain)
+    gain.connect(destination)
+
+    osc.start(startTime)
+    osc.stop(startTime + duration + 0.02)
   }
 
-  // Play a single note
-  private playNote(frequency: number, duration: number, startTime: number, volume: number = 0.3): void {
-    if (!this.audioContext || !this.musicGain || this.isMuted) return
-
-    const oscillator = this.createOscillator(frequency)
-    if (!oscillator) return
-
-    const gainNode = this.audioContext.createGain()
-    gainNode.gain.setValueAtTime(0, startTime)
-    gainNode.gain.linearRampToValueAtTime(volume, startTime + 0.01)
-    gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration)
-
-    oscillator.connect(gainNode)
-    gainNode.connect(this.musicGain!)
-
-    oscillator.start(startTime)
-    oscillator.stop(startTime + duration)
+  private playSfxNote(
+    frequency: number,
+    duration: number,
+    startTime: number,
+    volume: number = 0.25,
+    type: OscillatorType = 'triangle'
+  ): void {
+    if (!this.masterGain) return
+    this.playSynthNote(frequency, duration, startTime, volume, type, this.masterGain)
   }
 
-  // Different melodies for each level (1-10)
   startBackgroundMusic(level: number = 1): void {
-    if (!this.audioContext || this.currentMusicInterval) return
+    this.initAudioContext()
+    if (!this.audioContext || !this.musicGain || this.currentMusicInterval) return
 
-    const bpm = 140
-    const beatDuration = 60 / bpm
+    const track = getLevelTrack(level)
+    const stepDuration = 60 / track.bpm / 2 // 8th-note grid
+    this.currentStep = 0
 
-    // Japanese pentatonic scale notes (frequencies in Hz)
-    const notes = {
-      C4: 261.63,
-      D4: 293.66,
-      E4: 329.63,
-      G4: 392.00,
-      A4: 440.00,
-      C5: 523.25,
-      D5: 587.33,
-      E5: 659.25,
-      G5: 783.99,
-      A5: 880.00,
-      C6: 1046.5,
+    const scheduleStep = () => {
+      if (!this.audioContext || !this.musicGain || this.isMuted) return
+      if (this.audioContext.state === 'suspended') return
+
+      const now = this.audioContext.currentTime
+      const idx = this.currentStep % track.lead.length
+
+      const leadFreq = track.lead[idx]
+      const bassFreq = track.bass[idx % track.bass.length]
+      const sparkleFreq = track.sparkle[idx % track.sparkle.length]
+
+      if (leadFreq > 0) {
+        this.playSynthNote(leadFreq, stepDuration * 1.15, now, 0.22, track.leadType, this.musicGain)
+      }
+      if (bassFreq > 0) {
+        this.playSynthNote(bassFreq, stepDuration * 1.4, now, 0.28, track.bassType, this.musicGain)
+      }
+      if (sparkleFreq > 0) {
+        this.playSynthNote(sparkleFreq, stepDuration * 0.9, now, 0.09, 'sine', this.musicGain)
+      }
+
+      this.currentStep = (this.currentStep + 1) % track.lead.length
     }
 
-    // 10 different melodies - one for each level!
-    const melodies: { [key: number]: Array<{ note: number; duration: number }> } = {
-      // Level 1: Simple and cheerful (tutorial)
-      1: [
-        { note: notes.C5, duration: beatDuration * 1 },
-        { note: notes.E5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 1 },
-        { note: notes.E5, duration: beatDuration * 1 },
-        { note: notes.C5, duration: beatDuration * 1 },
-        { note: notes.G4, duration: beatDuration * 1 },
-        { note: notes.C5, duration: beatDuration * 2 },
-      ],
-      
-      // Level 2: Adventure begins!
-      2: [
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.C5, duration: beatDuration * 1 },
-        { note: notes.D5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 1.5 },
-      ],
-      
-      // Level 3: Getting exciting
-      3: [
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.C5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 1 },
-        { note: notes.A5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 1 },
-        { note: notes.E5, duration: beatDuration * 1 },
-      ],
-      
-      // Level 4: Mysterious
-      4: [
-        { note: notes.A5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.D5, duration: beatDuration * 1 },
-        { note: notes.E5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 1 },
-        { note: notes.A5, duration: beatDuration * 1 },
-      ],
-      
-      // Level 5: Energetic!
-      5: [
-        { note: notes.E5, duration: beatDuration * 0.25 },
-        { note: notes.G5, duration: beatDuration * 0.25 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.25 },
-        { note: notes.A5, duration: beatDuration * 0.25 },
-        { note: notes.C6, duration: beatDuration * 1 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 1 },
-      ],
-      
-      // Level 6: Dreamy
-      6: [
-        { note: notes.C5, duration: beatDuration * 1 },
-        { note: notes.D5, duration: beatDuration * 1 },
-        { note: notes.E5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 1 },
-        { note: notes.E5, duration: beatDuration * 1 },
-        { note: notes.D5, duration: beatDuration * 1 },
-        { note: notes.C5, duration: beatDuration * 2 },
-      ],
-      
-      // Level 7: Brave and bold
-      7: [
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.C6, duration: beatDuration * 1 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 1 },
-        { note: notes.C5, duration: beatDuration * 1 },
-      ],
-      
-      // Level 8: Intense!
-      8: [
-        { note: notes.E5, duration: beatDuration * 0.25 },
-        { note: notes.E5, duration: beatDuration * 0.25 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.C6, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 1 },
-      ],
-      
-      // Level 9: Epic battle
-      9: [
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 1 },
-        { note: notes.C6, duration: beatDuration * 1 },
-        { note: notes.A5, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 1 },
-      ],
-      
-      // Level 10: Final boss!
-      10: [
-        { note: notes.C6, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.A5, duration: beatDuration * 0.5 },
-        { note: notes.C6, duration: beatDuration * 1 },
-        { note: notes.G5, duration: beatDuration * 0.5 },
-        { note: notes.E5, duration: beatDuration * 0.5 },
-        { note: notes.C5, duration: beatDuration * 1 },
-        { note: notes.A5, duration: beatDuration * 1 },
-      ],
-    }
-
-    // Get melody for current level (default to level 1 if not found)
-    const melody = melodies[level] || melodies[1]
-
-    const playMelody = () => {
-      if (!this.audioContext) return
-
-      const startTime = this.audioContext.currentTime
-      let currentTime = startTime
-
-      melody.forEach(({ note, duration }) => {
-        this.playNote(note, duration * 0.9, currentTime, 0.15)
-        currentTime += duration
-      })
-    }
-
-    // Calculate total melody duration
-    const totalDuration = melody.reduce((sum, note) => sum + note.duration, 0)
-    
-    // Play melody immediately
-    playMelody()
-    
-    // Loop the melody
-    this.currentMusicInterval = setInterval(playMelody, totalDuration * 1000) as unknown as number
+    scheduleStep()
+    this.currentMusicInterval = window.setInterval(scheduleStep, stepDuration * 1000)
   }
 
   stopBackgroundMusic(): void {
@@ -241,132 +130,90 @@ class SoundSystem {
     }
   }
 
-  // Sound effects
   playCollectSound(): void {
     this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
-    const startTime = this.audioContext.currentTime
-    // Brighter, more noticeable collection sound
-    this.playNote(659.25, 0.12, startTime, 0.35) // E5
-    this.playNote(783.99, 0.12, startTime + 0.08, 0.35) // G5
-    this.playNote(1046.5, 0.15, startTime + 0.16, 0.35) // C6
+    const t = this.audioContext.currentTime
+    this.playSfxNote(659.25, 0.11, t, 0.26, 'triangle')
+    this.playSfxNote(880.0, 0.11, t + 0.07, 0.26, 'triangle')
+    this.playSfxNote(1318.51, 0.18, t + 0.14, 0.28, 'sine')
   }
 
   playWrongSound(): void {
     this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
-    const startTime = this.audioContext.currentTime
-    // Gentle soft boop (not harsh) for wrong letter/number
-    this.playNote(311.13, 0.12, startTime, 0.2)
-    this.playNote(261.63, 0.16, startTime + 0.1, 0.18)
+    const t = this.audioContext.currentTime
+    this.playSfxNote(311.13, 0.12, t, 0.18, 'sine')
+    this.playSfxNote(261.63, 0.18, t + 0.1, 0.16, 'sine')
   }
 
   playUnicornMagicSound(): void {
+    this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
-    const startTime = this.audioContext.currentTime
-    // Magical sparkle sound - ascending then descending
-    const notes = [
-      { freq: 523.25, time: 0 },      // C5
-      { freq: 659.25, time: 0.08 },   // E5
-      { freq: 783.99, time: 0.16 },   // G5
-      { freq: 1046.5, time: 0.24 },   // C6
-      { freq: 1318.5, time: 0.32 },   // E6
-      { freq: 1046.5, time: 0.4 },    // C6 - descending
-      { freq: 783.99, time: 0.48 },   // G5
-    ]
-
-    notes.forEach(({ freq, time }) => {
-      this.playNote(freq, 0.1, startTime + time, 0.25)
+    const t = this.audioContext.currentTime
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1046.5, 783.99]
+    notes.forEach((freq, i) => {
+      this.playSfxNote(freq, 0.14, t + i * 0.065, 0.2, 'sine')
     })
   }
 
   playDragonCatchSound(): void {
+    this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
-    const startTime = this.audioContext.currentTime
-    // Sharp "BIP BIP" alarm sound
-    this.playNote(880, 0.08, startTime, 0.4) // A5 - high pitch
-    this.playNote(880, 0.08, startTime + 0.12, 0.4)
-    this.playNote(880, 0.08, startTime + 0.24, 0.4)
-    this.playNote(440, 0.15, startTime + 0.36, 0.35) // A4 - lower
+    const t = this.audioContext.currentTime
+    this.playSfxNote(440, 0.09, t, 0.28, 'sawtooth')
+    this.playSfxNote(349.23, 0.09, t + 0.1, 0.26, 'sawtooth')
+    this.playSfxNote(261.63, 0.22, t + 0.2, 0.26, 'triangle')
   }
 
   playWinSound(): void {
+    this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
-    const startTime = this.audioContext.currentTime
-    const notes = [261.63, 329.63, 392, 523.25, 659.25] // C major arpeggio
-    
+    const t = this.audioContext.currentTime
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51]
     notes.forEach((note, i) => {
-      this.playNote(note, 0.2, startTime + i * 0.1, 0.25)
+      this.playSfxNote(note, 0.24, t + i * 0.09, 0.22, 'triangle')
     })
   }
 
-  playCelebrationSound(): void {
-    if (!this.audioContext || this.isMuted) return
-
-    const startTime = this.audioContext.currentTime
-    // Short fanfare for letter collection
-    const melody = [
-      { freq: 523.25, time: 0 },      // C5
-      { freq: 659.25, time: 0.1 },    // E5
-      { freq: 783.99, time: 0.2 },    // G5
-      { freq: 1046.5, time: 0.3 },    // C6
-    ]
-
-    melody.forEach(({ freq, time }) => {
-      this.playNote(freq, 0.15, startTime + time, 0.25)
-    })
-  }
-
-  // Full celebration music when all letters are collected!
   playCelebrationMusic(): void {
+    this.unlockAudio()
     if (!this.audioContext || this.isMuted) return
 
-    // Stop background music for celebration
     this.stopBackgroundMusic()
 
-    const startTime = this.audioContext.currentTime
-    const bpm = 160
-    const beat = 60 / bpm
-
-    // Victory fanfare melody
-    const victoryMelody = [
-      // First phrase
-      { freq: 659.25, time: 0, duration: beat * 0.5 },       // E5
-      { freq: 659.25, time: beat * 0.5, duration: beat * 0.5 },
-      { freq: 659.25, time: beat * 1, duration: beat * 1 },
-      { freq: 523.25, time: beat * 2, duration: beat * 0.5 },  // C5
-      { freq: 659.25, time: beat * 2.5, duration: beat * 1 },
-      
-      // Second phrase
-      { freq: 783.99, time: beat * 4, duration: beat * 2 },    // G5
-      { freq: 1046.5, time: beat * 6, duration: beat * 0.5 },  // C6
-      { freq: 1046.5, time: beat * 6.5, duration: beat * 0.5 },
-      { freq: 1046.5, time: beat * 7, duration: beat * 0.5 },
-      { freq: 1174.7, time: beat * 7.5, duration: beat * 0.5 }, // D6
-      { freq: 1046.5, time: beat * 8, duration: beat * 2 },    // C6
+    const t = this.audioContext.currentTime
+    const beat = 60 / 155
+    const fanfare = [
+      { freq: 523.25, time: 0, dur: beat * 0.5 },
+      { freq: 659.25, time: beat * 0.5, dur: beat * 0.5 },
+      { freq: 783.99, time: beat * 1, dur: beat * 0.5 },
+      { freq: 1046.5, time: beat * 1.5, dur: beat * 1.2 },
+      { freq: 783.99, time: beat * 2.8, dur: beat * 0.5 },
+      { freq: 1046.5, time: beat * 3.3, dur: beat * 1.8 },
     ]
 
-    victoryMelody.forEach(({ freq, time, duration }) => {
-      this.playNote(freq, duration * 0.9, startTime + time, 0.3)
+    fanfare.forEach(({ freq, time, dur }) => {
+      this.playSfxNote(freq, dur, t + time, 0.24, 'triangle')
+      this.playSfxNote(freq / 2, dur, t + time, 0.16, 'sine')
     })
-
-    // Note: Background music will be restarted by GameBoard when resuming game
   }
 
   toggleMute(currentLevel: number = 1): boolean {
+    this.unlockAudio()
     this.isMuted = !this.isMuted
-    
+
     if (this.isMuted) {
       this.stopBackgroundMusic()
     } else {
       this.startBackgroundMusic(currentLevel)
     }
-    
+
     return this.isMuted
   }
 
@@ -388,6 +235,4 @@ class SoundSystem {
   }
 }
 
-// Singleton instance
 export const soundSystem = new SoundSystem()
-

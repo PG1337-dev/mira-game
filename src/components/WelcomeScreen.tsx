@@ -11,18 +11,20 @@ const ScreenContainer = styled.div`
   align-items: center;
   padding: 16px;
   overflow-y: auto;
-  background: radial-gradient(circle at 20% 20%, #1d1b4b 0%, #0d0d24 55%, #060612 100%);
+  background: radial-gradient(circle at 20% 15%, #1d2859 0%, #0b1024 55%, #050712 100%);
 `
 
 const WelcomeBox = styled.div`
   text-align: center;
   padding: 28px 32px;
-  background: rgba(20, 22, 48, 0.82);
-  border: 2px solid ${props => props.theme.colors.neonCyan};
-  border-radius: 18px;
+  background: rgba(15, 21, 46, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 2px solid rgba(56, 189, 248, 0.55);
+  border-radius: 20px;
   box-shadow:
-    0 0 28px rgba(0, 240, 255, 0.28),
-    inset 0 0 24px rgba(0, 240, 255, 0.08);
+    0 20px 50px rgba(0, 0, 0, 0.5),
+    0 0 32px rgba(56, 189, 248, 0.18);
   width: 100%;
   max-width: 680px;
 
@@ -61,13 +63,13 @@ const GameTitle = styled.h1`
 `
 
 const TitleCyan = styled.span`
-  color: ${props => props.theme.colors.neonCyan};
-  text-shadow: 0 0 14px rgba(0, 240, 255, 0.8);
+  color: #38bdf8;
+  text-shadow: 0 0 18px rgba(56, 189, 248, 0.55);
 `
 
 const TitleMagenta = styled.span`
-  color: ${props => props.theme.colors.neonMagenta};
-  text-shadow: 0 0 14px rgba(255, 0, 255, 0.8);
+  color: #f472b6;
+  text-shadow: 0 0 18px rgba(244, 114, 182, 0.55);
 `
 
 const Subtitle = styled.div`
@@ -188,10 +190,10 @@ const StartButton = styled.button<{ disabled: boolean }>`
   padding: 14px 28px;
   font-size: 20px;
   font-weight: 800;
-  background: linear-gradient(135deg, ${props => props.theme.colors.neonCyan}, ${props => props.theme.colors.neonMagenta});
+  background: linear-gradient(135deg, #38bdf8, #f472b6);
   border: none;
-  border-radius: 10px;
-  color: ${props => props.theme.colors.bgPrimary};
+  border-radius: 12px;
+  color: #0b1024;
   cursor: ${props => (props.disabled ? 'not-allowed' : 'pointer')};
   text-transform: uppercase;
   letter-spacing: 1.5px;
@@ -200,7 +202,7 @@ const StartButton = styled.button<{ disabled: boolean }>`
 
   &:hover:not(:disabled) {
     transform: scale(1.03);
-    box-shadow: 0 0 24px rgba(0, 240, 255, 0.55);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.55);
   }
 `
 

@@ -62,7 +62,7 @@ const BoardContainer = styled.div<{ bgGradient: string }>`
   -webkit-user-select: none;
 `
 
-const Header = styled.div<{ borderColor: string }>`
+const Header = styled.div<{ borderColor: string; headerBg: string }>`
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -71,10 +71,12 @@ const Header = styled.div<{ borderColor: string }>`
   max-width: 1020px;
   margin-bottom: 10px;
   padding: 10px 16px;
-  background: rgba(16, 20, 42, 0.78);
+  background: ${props => props.headerBg};
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   border: 2px solid ${props => props.borderColor};
-  border-radius: 12px;
-  box-shadow: 0 0 18px rgba(0, 240, 255, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   flex-wrap: wrap;
 `
 
@@ -629,7 +631,7 @@ function GameBoard({
 
   return (
     <BoardContainer bgGradient={palette.bgGradient}>
-      <Header borderColor={palette.accentPrimary}>
+      <Header borderColor={palette.accentPrimary} headerBg={palette.headerBg}>
         <ChallengeBox>
           <PromptRow>
             {isMathMode && currentMathProblem ? (

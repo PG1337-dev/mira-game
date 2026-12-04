@@ -7,7 +7,7 @@ const pulse = keyframes`
     box-shadow: 0 0 12px currentColor, inset 0 0 8px currentColor;
   }
   50% {
-    box-shadow: 0 0 26px currentColor, inset 0 0 16px currentColor;
+    box-shadow: 0 0 24px currentColor, inset 0 0 16px currentColor;
   }
 `
 
@@ -16,7 +16,7 @@ const letterFloat = keyframes`
     transform: translateY(0px) scale(1);
   }
   50% {
-    transform: translateY(-3px) scale(1.08);
+    transform: translateY(-2px) scale(1.07);
   }
 `
 
@@ -44,11 +44,14 @@ const Cell = styled.div<{
   isSafeRoom: boolean
   canFinish: boolean
   trailOpacity: number
+  edgeTop: boolean
+  edgeBottom: boolean
+  edgeLeft: boolean
+  edgeRight: boolean
   palette: WorldThemePalette
 }>`
   width: ${props => props.cellSize}px;
   height: ${props => props.cellSize}px;
-  border: 1px solid ${props => (props.isWall ? props.palette.wallBorder : props.palette.gridLine)};
   position: relative;
   box-sizing: border-box;
 
@@ -56,7 +59,11 @@ const Cell = styled.div<{
     props.isWall &&
     css`
       background: ${props.palette.wallBg};
-      box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.75);
+      border-top: ${props.edgeTop ? `2px solid ${props.palette.wallRim}` : 'none'};
+      border-bottom: ${props.edgeBottom ? `2px solid ${props.palette.wallRim}` : 'none'};
+      border-left: ${props.edgeLeft ? `2px solid ${props.palette.wallRim}` : 'none'};
+      border-right: ${props.edgeRight ? `2px solid ${props.palette.wallRim}` : 'none'};
+      box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.65);
     `}
 
   ${props =>
@@ -66,6 +73,7 @@ const Cell = styled.div<{
     !props.isSafeRoom &&
     css`
       background-color: ${props.palette.pathBg};
+      border: 1px solid ${props.palette.gridLine};
     `}
 
   ${props =>
@@ -78,23 +86,23 @@ const Cell = styled.div<{
       background-image: radial-gradient(
         circle,
         ${props.palette.trailColor} 0%,
-        transparent 72%
+        transparent 74%
       );
     `}
 
   ${props =>
     props.isStart &&
     css`
-      background: radial-gradient(circle, #00ff66, ${props.palette.pathBg});
-      box-shadow: 0 0 12px rgba(0, 255, 102, 0.6), inset 0 0 8px rgba(0, 255, 102, 0.4);
+      background: radial-gradient(circle, #34d399, ${props.palette.pathBg});
+      box-shadow: inset 0 0 10px rgba(52, 211, 153, 0.7);
     `}
 
   ${props =>
     props.isSafeRoom &&
     css`
-      background: radial-gradient(circle, #00ff41, #0a4d0a);
-      box-shadow: 0 0 10px rgba(0, 255, 65, 0.5), inset 0 0 8px rgba(0, 255, 65, 0.3);
-      border: 2px solid #00ff41;
+      background: radial-gradient(circle, #22c55e, #14532d);
+      box-shadow: inset 0 0 10px rgba(74, 222, 128, 0.55);
+      border: 2px solid #4ade80;
     `}
 
   ${props =>
@@ -102,49 +110,36 @@ const Cell = styled.div<{
     css`
       background: radial-gradient(
         circle,
-        ${props.canFinish ? props.palette.finishColor : '#283044'},
+        ${props.canFinish ? props.palette.finishColor : '#334155'},
         ${props.palette.pathBg}
       );
-      color: ${props.canFinish ? props.palette.finishColor : '#8892b0'};
+      color: ${props.canFinish ? props.palette.finishColor : '#94a3b8'};
       animation: ${props.canFinish ? css`${pulse} 1.8s ease-in-out infinite` : 'none'};
-      opacity: ${props.canFinish ? 1 : 0.55};
     `}
+`
+
+const PathDot = styled.div<{ color: string; cellSize: number }>`
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: ${props => Math.max(3, Math.round(props.cellSize * 0.13))}px;
+  height: ${props => Math.max(3, Math.round(props.cellSize * 0.13))}px;
+  border-radius: 50%;
+  background: ${props => props.color};
+  transform: translate(-50%, -50%);
+  pointer-events: none;
 `
 
 const CollectibleOverlay = styled.div<{
   collected: boolean
-  isHighlighted: boolean
   isWrong: boolean
-  isMath: boolean
   cellSize: number
-  accentColor: string
 }>`
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: ${props =>
-    props.isMath
-      ? Math.max(11, Math.round(props.cellSize * 0.42))
-      : Math.max(13, Math.round(props.cellSize * 0.58))}px;
-  font-weight: 800;
-  color: ${props =>
-    props.collected
-      ? '#64748b'
-      : props.isWrong
-      ? '#ff6600'
-      : props.isHighlighted
-      ? '#fde047'
-      : props.accentColor};
-  text-shadow: ${props =>
-    props.collected
-      ? 'none'
-      : props.isWrong
-      ? '0 0 10px #ff6600'
-      : props.isHighlighted
-      ? '0 0 12px #fde047, 0 0 22px #f59e0b'
-      : `0 0 10px ${props.accentColor}`};
   animation: ${props =>
     props.isWrong
       ? css`${wobble} 0.35s ease-in-out`
@@ -154,24 +149,60 @@ const CollectibleOverlay = styled.div<{
   opacity: ${props => (props.collected ? 0.25 : 1)};
   pointer-events: none;
   z-index: 6;
-  text-decoration: ${props => (props.collected ? 'line-through' : 'none')};
 `
 
-const MathCrystal = styled.span<{ isWrong: boolean; cellSize: number }>`
+const TokenBadge = styled.span<{
+  isHighlighted: boolean
+  isWrong: boolean
+  isMath: boolean
+  collected: boolean
+  cellSize: number
+  palette: WorldThemePalette
+}>`
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: ${props => Math.round(props.cellSize * 0.78)}px;
-  height: ${props => Math.round(props.cellSize * 0.72)}px;
+  height: ${props => Math.round(props.cellSize * 0.76)}px;
   padding: 0 2px;
-  border-radius: 8px;
+  border-radius: ${props => (props.isMath ? '8px' : '50%')};
+  font-size: ${props =>
+    props.isMath
+      ? Math.max(11, Math.round(props.cellSize * 0.42))
+      : Math.max(12, Math.round(props.cellSize * 0.5))}px;
+  font-weight: 800;
   background: ${props =>
-    props.isWrong
-      ? 'rgba(255, 102, 0, 0.35)'
-      : 'linear-gradient(135deg, rgba(0, 240, 255, 0.28), rgba(255, 0, 255, 0.28))'};
-  border: 1.5px solid ${props => (props.isWrong ? '#ff6600' : 'rgba(255, 255, 255, 0.65)')};
-  box-shadow: 0 0 10px ${props => (props.isWrong ? 'rgba(255, 102, 0, 0.7)' : 'rgba(0, 240, 255, 0.45)')};
-  color: #ffffff;
+    props.collected
+      ? 'rgba(15, 23, 42, 0.35)'
+      : props.isWrong
+      ? 'rgba(234, 88, 12, 0.9)'
+      : props.isHighlighted
+      ? 'linear-gradient(135deg, #f59e0b, #fde047)'
+      : props.palette.letterBg};
+  color: ${props =>
+    props.collected
+      ? '#94a3b8'
+      : props.isWrong
+      ? '#ffffff'
+      : props.isHighlighted
+      ? '#0f172a'
+      : props.palette.letterText};
+  border: 2px solid
+    ${props =>
+      props.collected
+        ? 'rgba(148, 163, 184, 0.3)'
+        : props.isWrong
+        ? '#fb923c'
+        : props.isHighlighted
+        ? '#ffffff'
+        : props.palette.accentSecondary};
+  box-shadow: ${props =>
+    props.collected
+      ? 'none'
+      : props.isHighlighted
+      ? '0 0 14px rgba(253, 224, 71, 0.9)'
+      : `0 2px 8px rgba(0, 0, 0, 0.45), 0 0 8px ${props.palette.accentSecondary}55`};
+  text-decoration: ${props => (props.collected ? 'line-through' : 'none')};
 `
 
 const IconOverlay = styled.div<{ cellSize: number }>`
@@ -223,9 +254,11 @@ function Labyrinth({
   })
 
   const trailSet = new Set<string>(heroTrail.map(p => `${p.x},${p.y}`))
+  const height = maze.length
+  const width = maze[0]?.length || 0
 
   return (
-    <LabyrinthContainer bg={palette.pathBg}>
+    <LabyrinthContainer bg={palette.wallBg}>
       {maze.map((row, rowIndex) => (
         <LabyrinthRow key={rowIndex}>
           {row.map((cell, colIndex) => {
@@ -241,6 +274,14 @@ function Labyrinth({
             )
             const isWrong = Boolean(letter && wrongTileId === letter.id)
 
+            // Draw crisp luminous rim ONLY on wall edges touching a walkable path
+            const edgeTop = isWall && rowIndex > 0 && maze[rowIndex - 1][colIndex] === 0
+            const edgeBottom = isWall && rowIndex < height - 1 && maze[rowIndex + 1][colIndex] === 0
+            const edgeLeft = isWall && colIndex > 0 && maze[rowIndex][colIndex - 1] === 0
+            const edgeRight = isWall && colIndex < width - 1 && maze[rowIndex][colIndex + 1] === 0
+
+            const showPathDot = !isWall && !isStart && !isFinish && !isSafeRoom && !letter
+
             return (
               <Cell
                 key={`${rowIndex}-${colIndex}`}
@@ -251,26 +292,31 @@ function Labyrinth({
                 isSafeRoom={isSafeRoom}
                 canFinish={canFinish}
                 trailOpacity={trailSet.has(key) ? 1 : 0}
+                edgeTop={edgeTop}
+                edgeBottom={edgeBottom}
+                edgeLeft={edgeLeft}
+                edgeRight={edgeRight}
                 palette={palette}
               >
+                {showPathDot && <PathDot color={palette.pathDot} cellSize={cellSize} />}
                 {isSafeRoom && <IconOverlay cellSize={cellSize}>🏠</IconOverlay>}
                 {isFinish && <IconOverlay cellSize={cellSize}>{canFinish ? '🏁' : '🔒'}</IconOverlay>}
                 {letter && (
                   <CollectibleOverlay
                     collected={letter.collected}
-                    isHighlighted={isHighlighted}
                     isWrong={isWrong}
-                    isMath={isMath}
                     cellSize={cellSize}
-                    accentColor={palette.accentSecondary}
                   >
-                    {isMath && !letter.collected ? (
-                      <MathCrystal isWrong={isWrong} cellSize={cellSize}>
-                        {letter.char}
-                      </MathCrystal>
-                    ) : (
-                      letter.char
-                    )}
+                    <TokenBadge
+                      isHighlighted={isHighlighted}
+                      isWrong={isWrong}
+                      isMath={isMath}
+                      collected={letter.collected}
+                      cellSize={cellSize}
+                      palette={palette}
+                    >
+                      {letter.char}
+                    </TokenBadge>
                   </CollectibleOverlay>
                 )}
               </Cell>

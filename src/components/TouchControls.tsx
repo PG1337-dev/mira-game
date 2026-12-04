@@ -41,8 +41,8 @@ const ArrowButton = styled.button`
   width: 100%;
   height: 100%;
   border-radius: 16px;
-  border: 2px solid rgba(0, 240, 255, 0.7);
-  background: linear-gradient(145deg, rgba(0, 240, 255, 0.22), rgba(255, 0, 255, 0.22));
+  border: 2px solid rgba(56, 189, 248, 0.7);
+  background: linear-gradient(145deg, rgba(56, 189, 248, 0.25), rgba(244, 114, 182, 0.22));
   color: #ffffff;
   font-size: 26px;
   font-weight: bold;
@@ -54,13 +54,13 @@ const ArrowButton = styled.button`
   user-select: none;
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
-  box-shadow: 0 0 12px rgba(0, 240, 255, 0.3), inset 0 0 10px rgba(255, 255, 255, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35), inset 0 0 10px rgba(255, 255, 255, 0.12);
   transition: transform 0.08s ease, background 0.1s ease, box-shadow 0.1s ease;
 
   &:active {
     transform: scale(0.92);
-    background: linear-gradient(145deg, rgba(0, 240, 255, 0.55), rgba(255, 0, 255, 0.5));
-    box-shadow: 0 0 22px rgba(0, 240, 255, 0.8);
+    background: linear-gradient(145deg, rgba(56, 189, 248, 0.6), rgba(244, 114, 182, 0.55));
+    box-shadow: 0 0 20px rgba(56, 189, 248, 0.8);
   }
 `
 
