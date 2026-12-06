@@ -186,9 +186,16 @@ export function canFinish(letters: Letter[]): boolean {
   return letters.every(l => l.collected)
 }
 
-export function checkDragonCollision(heroPosition: Position, enemies: Enemy[]): boolean {
+export function checkDragonCollision(
+  heroPosition: Position,
+  enemies: Enemy[],
+  nowMs: number = Date.now()
+): boolean {
   return enemies.some(
-    enemy => enemy.x === heroPosition.x && enemy.y === heroPosition.y
+    enemy =>
+      enemy.x === heroPosition.x &&
+      enemy.y === heroPosition.y &&
+      !(typeof enemy.frozenUntil === 'number' && enemy.frozenUntil > nowMs)
   )
 }
 
@@ -198,7 +205,11 @@ export function isInSafeRoom(position: Position, safeRooms: SafeRoom[]): boolean
   )
 }
 
-export function moveEnemy(enemy: Enemy, maze: number[][]): Enemy {
+export function moveEnemy(enemy: Enemy, maze: number[][], nowMs: number = Date.now()): Enemy {
+  if (typeof enemy.frozenUntil === 'number' && enemy.frozenUntil > nowMs) {
+    return enemy
+  }
+
   const directions: Record<Direction, { dx: number; dy: number }> = {
     up: { dx: 0, dy: -1 },
     down: { dx: 0, dy: 1 },

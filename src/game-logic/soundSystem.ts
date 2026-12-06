@@ -149,6 +149,28 @@ class SoundSystem {
     this.playSfxNote(261.63, 0.18, t + 0.1, 0.16, 'sine')
   }
 
+  playBubbleSound(): void {
+    this.unlockAudio()
+    if (!this.audioContext || this.isMuted) return
+
+    const t = this.audioContext.currentTime
+    const notes = [392.0, 523.25, 659.25, 1046.5]
+    notes.forEach((freq, i) => {
+      this.playSfxNote(freq, 0.14, t + i * 0.055, 0.22, 'sine')
+    })
+  }
+
+  playFreezeSound(): void {
+    this.unlockAudio()
+    if (!this.audioContext || this.isMuted) return
+
+    const t = this.audioContext.currentTime
+    const notes = [1318.51, 1567.98, 2093.0, 1760.0]
+    notes.forEach((freq, i) => {
+      this.playSfxNote(freq, 0.12, t + i * 0.045, 0.18, 'triangle')
+    })
+  }
+
   playUnicornMagicSound(): void {
     this.unlockAudio()
     if (!this.audioContext || this.isMuted) return

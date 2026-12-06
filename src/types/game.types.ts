@@ -28,6 +28,27 @@ export interface Enemy extends Position {
   type: 'dragon'
   direction: Direction
   speed: number
+  frozenUntil?: number
+}
+
+export interface CompanionConfig {
+  level: number
+  id: string
+  name: string
+  emoji: string
+  accentColor: string
+  catchphrase: string
+}
+
+export interface Companion extends Position {
+  config: CompanionConfig
+}
+
+export type BubbleShieldStatus = 'ready' | 'active' | 'cooldown'
+
+export interface BubbleShieldState {
+  status: BubbleShieldStatus
+  remainingSeconds: number
 }
 
 export interface Unicorn extends Position {

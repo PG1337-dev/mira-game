@@ -55,15 +55,58 @@ const GirlSVG = styled.svg`
   height: 100%;
 `
 
+const bubblePulse = keyframes`
+  0%, 100% {
+    transform: scale(1);
+    box-shadow:
+      0 0 14px rgba(56, 189, 248, 0.85),
+      0 0 26px rgba(244, 114, 182, 0.55),
+      inset 0 0 12px rgba(255, 255, 255, 0.55);
+  }
+  50% {
+    transform: scale(1.07);
+    box-shadow:
+      0 0 20px rgba(56, 189, 248, 1),
+      0 0 34px rgba(244, 114, 182, 0.75),
+      inset 0 0 16px rgba(255, 255, 255, 0.75);
+  }
+`
+
+const BubbleAura = styled.div<{ cellSize: number }>`
+  position: absolute;
+  width: ${props => Math.round(props.cellSize * 1.18)}px;
+  height: ${props => Math.round(props.cellSize * 1.18)}px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 30% 25%,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(56, 189, 248, 0.22) 45%,
+    rgba(244, 114, 182, 0.28) 80%,
+    rgba(192, 132, 252, 0.35) 100%
+  );
+  border: 2px solid rgba(186, 230, 253, 0.9);
+  animation: ${bubblePulse} 1.6s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+`
+
 interface HeroProps {
   position: Position
   cellSize: number
   direction?: Direction
   skin?: HeroSkin
   stepToggle?: boolean
+  hasBubbleShield?: boolean
 }
 
-function Hero({ position, cellSize, direction = 'right', skin = 'anime', stepToggle = false }: HeroProps) {
+function Hero({
+  position,
+  cellSize,
+  direction = 'right',
+  skin = 'anime',
+  stepToggle = false,
+  hasBubbleShield = false,
+}: HeroProps) {
   const flipX = direction === 'left'
 
   const hairColor =
@@ -90,6 +133,7 @@ function Hero({ position, cellSize, direction = 'right', skin = 'anime', stepTog
 
   return (
     <HeroContainer x={position.x} y={position.y} cellSize={cellSize}>
+      {hasBubbleShield && <BubbleAura cellSize={cellSize} />}
       <FacingWrapper flipX={flipX} hop={stepToggle} cellSize={cellSize}>
         <AnimeGirl>
           <GirlSVG viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">

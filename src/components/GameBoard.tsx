@@ -4,6 +4,7 @@ import Labyrinth from './Labyrinth'
 import Hero from './Hero'
 import Dragon from './Dragon'
 import Unicorn from './Unicorn'
+import Companion from './Companion'
 import MagicSparkles from './MagicSparkles'
 import TouchControls from './TouchControls'
 import { ParticleBurst, BurstEvent } from './ParticleBurst'
@@ -23,6 +24,19 @@ import {
   moveUnicorn,
 } from '../game-logic/heroController'
 import { buildLevelChallenge, calculateStars } from '../game-logic/educationalContent'
+import {
+  createInitialBubbleShield,
+  activateBubbleShield,
+  tickBubbleShield,
+  isBubbleActive,
+  formatShieldTimer,
+} from '../game-logic/bubbleShield'
+import {
+  getCompanionForLevel,
+  computeCompanionPosition,
+  applyCompanionFreeze,
+  isEnemyFrozen,
+} from '../game-logic/companionSystem'
 import { computeCellSize, detectTouchDevice } from '../game-logic/boardScaling'
 import { speakWord } from '../game-logic/speechSystem'
 import { getLevelConfig, MAX_LEVEL } from '../game-logic/levelConfig'
@@ -38,6 +52,7 @@ import {
   Position,
   Unicorn as UnicornType,
   LevelChallenge,
+  BubbleShieldState,
 } from '../types/game.types'
 
 const shakeAnim = keyframes`
@@ -165,6 +180,35 @@ const WorldLabel = styled.span`
   font-weight: 600;
 `
 
+const ShieldHeaderButton = styled.button<{ status: 'ready' | 'active' | 'cooldown' }>`
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  border: 2px solid
+    ${props =>
+      props.status === 'active'
+        ? '#f472b6'
+        : props.status === 'ready'
+        ? '#38bdf8'
+        : '#475569'};
+  background: ${props =>
+    props.status === 'active'
+      ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.45), rgba(244, 114, 182, 0.45))'
+      : props.status === 'ready'
+      ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(192, 132, 252, 0.28))'
+      : 'rgba(15, 23, 42, 0.65)'};
+  color: ${props => (props.status === 'cooldown' ? '#94a3b8' : '#ffffff')};
+  cursor: ${props => (props.status === 'ready' ? 'pointer' : 'default')};
+  box-shadow: ${props =>
+    props.status === 'ready'
+      ? '0 0 12px rgba(56, 189, 248, 0.45)'
+      : props.status === 'active'
+      ? '0 0 14px rgba(244, 114, 182, 0.6)'
+      : 'none'};
+  white-space: nowrap;
+`
+
 const IconButton = styled.button<{ active?: boolean }>`
   width: 40px;
   height: 40px;
@@ -286,6 +330,8 @@ function GameBoard({
   const [wrongTileId, setWrongTileId] = useState<string | null>(null)
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null)
   const [showTouchPad, setShowTouchPad] = useState<boolean>(() => detectTouchDevice())
+  const [bubbleShield, setBubbleShield] = useState<BubbleShieldState>(() => createInitialBubbleShield())
+  const [nowTick, setNowTick] = useState<number>(() => Date.now())
 
   const levelConfig = getLevelConfig(currentLevel)
   const palette = WORLD_THEMES[levelConfig.worldTheme]
@@ -349,6 +395,63 @@ function GameBoard({
     }
   }, [currentLevel])
 
+  // Bubble shield 1-second timer tick (60s active -> 180s recharge -> ready)
+  useEffect(() => {
+    if (!isGameActive || hasWon || bubbleShield.status === 'ready') return
+    const timer = window.setInterval(() => {
+      setBubbleShield(prev => tickBubbleShield(prev, 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [isGameActive, hasWon, bubbleShield.status])
+
+  const handleActivateBubble = useCallback(() => {
+    if (!isGameActive || hasWon || isRespawning || bubbleShield.status !== 'ready') return
+    soundSystem.unlockAudio()
+    soundSystem.playBubbleSound()
+    setBubbleShield(prev => activateBubbleShield(prev))
+    spawnBurst(heroPosition, '🫧 Пузырь-щит!', '#38bdf8')
+    showTempFeedback('🫧 Защитный пузырь включён на 1 минуту!')
+  }, [isGameActive, hasWon, isRespawning, bubbleShield.status, heroPosition, spawnBurst, showTempFeedback])
+
+  const companionConfig = getCompanionForLevel(currentLevel)
+  const companionPos = computeCompanionPosition(heroPosition, heroDirection, labyrinth.maze)
+  const companion = { ...companionPos, config: companionConfig }
+
+  // Companion freezes nearby dragons!
+  useEffect(() => {
+    if (!isGameActive || isRespawning || hasWon || enemies.length === 0) return
+    const now = Date.now()
+    const { updatedEnemies, newlyFrozen } = applyCompanionFreeze(companionPos, enemies, now)
+    if (newlyFrozen.length > 0) {
+      setEnemies(updatedEnemies)
+      setNowTick(now)
+      soundSystem.playFreezeSound()
+      newlyFrozen.forEach(dragon => {
+        spawnBurst(dragon, `${companionConfig.emoji} ${companionConfig.catchphrase}`, '#7dd3fc')
+      })
+      showTempFeedback(`${companionConfig.emoji} ${companionConfig.name} заморозил дракона!`)
+    }
+  }, [
+    companionPos.x,
+    companionPos.y,
+    enemies,
+    isGameActive,
+    isRespawning,
+    hasWon,
+    companionConfig,
+    spawnBurst,
+    showTempFeedback,
+  ])
+
+  // Periodic tick to update frozen ice visual when dragons thaw
+  useEffect(() => {
+    if (!isGameActive || enemies.length === 0) return
+    const hasFrozen = enemies.some(e => isEnemyFrozen(e, nowTick))
+    if (!hasFrozen) return
+    const t = window.setInterval(() => setNowTick(Date.now()), 500)
+    return () => window.clearInterval(t)
+  }, [isGameActive, enemies, nowTick])
+
   // Enemy movement
   useEffect(() => {
     if (!isGameActive || enemies.length === 0 || isRespawning) {
@@ -360,7 +463,9 @@ function GameBoard({
     }
 
     enemyIntervalRef.current = window.setInterval(() => {
-      setEnemies(prevEnemies => prevEnemies.map(enemy => moveEnemy(enemy, labyrinth.maze)))
+      const now = Date.now()
+      setNowTick(now)
+      setEnemies(prevEnemies => prevEnemies.map(enemy => moveEnemy(enemy, labyrinth.maze, now)))
     }, levelConfig.enemySpeed)
 
     return () => {
@@ -425,14 +530,14 @@ function GameBoard({
       soundSystem.playUnicornMagicSound()
     }
 
-    if (isInSafeRoom(heroPosition, labyrinth.safeRooms)) {
+    if (isInSafeRoom(heroPosition, labyrinth.safeRooms) || isBubbleActive(bubbleShield)) {
       return
     }
 
-    if (checkDragonCollision(heroPosition, enemies)) {
+    if (checkDragonCollision(heroPosition, enemies, Date.now())) {
       handleDragonCaught()
     }
-  }, [heroPosition, enemies, isGameActive, labyrinth.safeRooms, unicorn, isRespawning, hasWon, handleDragonCaught])
+  }, [heroPosition, enemies, isGameActive, labyrinth.safeRooms, unicorn, isRespawning, hasWon, bubbleShield, handleDragonCaught])
 
   const isMathMode = gameMode === 'math'
   const totalMathProblems = challenge.mathProblems?.length || 0
@@ -546,9 +651,14 @@ function GameBoard({
     ]
   )
 
-  // Keyboard listener (Arrows + WASD)
+  // Keyboard listener (Arrows + WASD + Space for Bubble Shield)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault()
+        handleActivateBubble()
+        return
+      }
       const dir = getDirectionFromKey(e.key)
       if (dir) {
         e.preventDefault()
@@ -557,7 +667,7 @@ function GameBoard({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [handleMoveDirection])
+  }, [handleMoveDirection, handleActivateBubble])
 
   // Swipe gesture support on the game board
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -599,6 +709,7 @@ function GameBoard({
     setDragonHits(0)
     setIsRespawning(false)
     setFeedbackBanner(null)
+    setBubbleShield(createInitialBubbleShield())
   }
 
   const handleNextLevel = () => {
@@ -686,6 +797,19 @@ function GameBoard({
               {palette.emoji} {palette.name}
             </WorldLabel>
           </LevelBadge>
+          <ShieldHeaderButton
+            type="button"
+            status={bubbleShield.status}
+            onClick={handleActivateBubble}
+            disabled={bubbleShield.status !== 'ready'}
+            title="Защитный пузырь на 1 минуту (перезарядка 3 минуты, клавиша Пробел)"
+          >
+            {bubbleShield.status === 'ready'
+              ? '🫧 Щит'
+              : bubbleShield.status === 'active'
+              ? `🫧 ${formatShieldTimer(bubbleShield.remainingSeconds)}`
+              : `⏳ ${formatShieldTimer(bubbleShield.remainingSeconds)}`}
+          </ShieldHeaderButton>
           <IconButton
             type="button"
             active={isMusicPlaying}
@@ -736,9 +860,16 @@ function GameBoard({
           direction={heroDirection}
           skin={heroSkin}
           stepToggle={stepToggle}
+          hasBubbleShield={isBubbleActive(bubbleShield)}
         />
+        <Companion companion={companion} cellSize={cellSize} />
         {enemies.map(enemy => (
-          <Dragon key={enemy.id} enemy={enemy} cellSize={cellSize} />
+          <Dragon
+            key={enemy.id}
+            enemy={enemy}
+            cellSize={cellSize}
+            isFrozen={isEnemyFrozen(enemy, nowTick)}
+          />
         ))}
         {unicorn && <Unicorn unicorn={unicorn} cellSize={cellSize} />}
         {magicSparklesPosition && (
@@ -758,7 +889,9 @@ function GameBoard({
         {!isRespawning && feedbackBanner && feedbackBanner}
         {!isRespawning && !feedbackBanner && !allChallengeDone && (challenge.hintText || 'Собери все цели!')}
         {!isRespawning && !feedbackBanner && allChallengeDone && '✅ Всё собрано! Беги к финишу 🏁'}
-        {!isRespawning && heroInSafeRoom && enemies.length > 0 && ' 🏠 Ты в домике!'}
+        {!isRespawning && !feedbackBanner && ` • Защитник: ${companionConfig.emoji} ${companionConfig.name}`}
+        {!isRespawning && isBubbleActive(bubbleShield) && ' • 🫧 Пузырь защищает!'}
+        {!isRespawning && heroInSafeRoom && enemies.length > 0 && ' • 🏠 Ты в домике!'}
       </Instruction>
 
       {showTouchPad && (
@@ -766,6 +899,8 @@ function GameBoard({
           onMove={handleMoveDirection}
           side={dpadSide}
           onToggleSide={onToggleDpadSide}
+          bubbleShield={bubbleShield}
+          onActivateBubble={handleActivateBubble}
           disabled={!isGameActive || hasWon || isRespawning}
         />
       )}

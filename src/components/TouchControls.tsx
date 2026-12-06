@@ -1,6 +1,7 @@
 import { useRef, useEffect, useCallback } from 'react'
 import styled from 'styled-components'
-import { Direction } from '../types/game.types'
+import { BubbleShieldState, Direction } from '../types/game.types'
+import { formatShieldTimer } from '../game-logic/bubbleShield'
 
 const ControlsWrapper = styled.div<{ side: 'right' | 'left' }>`
   position: fixed;
@@ -84,14 +85,56 @@ const CenterDot = styled.button`
   }
 `
 
+const ShieldTouchButton = styled.button<{ status: 'ready' | 'active' | 'cooldown' }>`
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 2px solid
+    ${props =>
+      props.status === 'active'
+        ? '#f472b6'
+        : props.status === 'ready'
+        ? '#38bdf8'
+        : 'rgba(148, 163, 184, 0.35)'};
+  background: ${props =>
+    props.status === 'active'
+      ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.55), rgba(244, 114, 182, 0.55))'
+      : props.status === 'ready'
+      ? 'linear-gradient(135deg, rgba(56, 189, 248, 0.35), rgba(192, 132, 252, 0.35))'
+      : 'rgba(15, 23, 42, 0.65)'};
+  color: ${props => (props.status === 'cooldown' ? '#94a3b8' : '#ffffff')};
+  font-size: 16px;
+  font-weight: 800;
+  cursor: ${props => (props.status === 'ready' ? 'pointer' : 'default')};
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: ${props =>
+    props.status === 'ready'
+      ? '0 0 18px rgba(56, 189, 248, 0.5)'
+      : props.status === 'active'
+      ? '0 0 20px rgba(244, 114, 182, 0.65)'
+      : 'none'};
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+`
+
 interface TouchControlsProps {
   onMove: (direction: Direction) => void
   side: 'right' | 'left'
   onToggleSide: () => void
+  bubbleShield: BubbleShieldState
+  onActivateBubble: () => void
   disabled?: boolean
 }
 
-function TouchControls({ onMove, side, onToggleSide, disabled = false }: TouchControlsProps) {
+function TouchControls({
+  onMove,
+  side,
+  onToggleSide,
+  bubbleShield,
+  onActivateBubble,
+  disabled = false,
+}: TouchControlsProps) {
   const holdTimerRef = useRef<number | null>(null)
   const repeatIntervalRef = useRef<number | null>(null)
   const onMoveRef = useRef(onMove)
@@ -127,8 +170,23 @@ function TouchControls({ onMove, side, onToggleSide, disabled = false }: TouchCo
     }, 180)
   }
 
+  const shieldLabel =
+    bubbleShield.status === 'ready'
+      ? '🫧 ПУЗЫРЬ'
+      : bubbleShield.status === 'active'
+      ? `🫧 ${formatShieldTimer(bubbleShield.remainingSeconds)}`
+      : `⏳ ${formatShieldTimer(bubbleShield.remainingSeconds)}`
+
   return (
     <ControlsWrapper side={side} aria-label="On-screen arrow controls">
+      <ShieldTouchButton
+        type="button"
+        status={bubbleShield.status}
+        onClick={onActivateBubble}
+        disabled={disabled || bubbleShield.status !== 'ready'}
+      >
+        {shieldLabel}
+      </ShieldTouchButton>
       <DPadGrid>
         <div />
         <ArrowButton
