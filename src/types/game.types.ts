@@ -23,9 +23,19 @@ export interface SafeRoom extends Position {
   id: string
 }
 
+export type EnemyType = 'dragon' | 'ice-monster' | 'ghost' | 'slime'
+
+export type ProjectileKind = 'fire' | 'ice'
+
+export interface Projectile extends Position {
+  id: string
+  direction: Direction
+  kind: ProjectileKind
+}
+
 export interface Enemy extends Position {
   id: string
-  type: 'dragon'
+  type: EnemyType
   direction: Direction
   speed: number
   frozenUntil?: number

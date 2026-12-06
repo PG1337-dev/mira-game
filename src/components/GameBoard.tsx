@@ -5,6 +5,7 @@ import Hero from './Hero'
 import Dragon from './Dragon'
 import Unicorn from './Unicorn'
 import Companion from './Companion'
+import ProjectileSprite from './ProjectileSprite'
 import MagicSparkles from './MagicSparkles'
 import TouchControls from './TouchControls'
 import { ParticleBurst, BurstEvent } from './ParticleBurst'
@@ -37,6 +38,12 @@ import {
   applyCompanionFreeze,
   isEnemyFrozen,
 } from '../game-logic/companionSystem'
+import {
+  HERO_FREEZE_DURATION_MS,
+  spawnEnemyProjectiles,
+  advanceProjectiles,
+  resolveProjectileHits,
+} from '../game-logic/projectileSystem'
 import { computeCellSize, detectTouchDevice } from '../game-logic/boardScaling'
 import { speakWord } from '../game-logic/speechSystem'
 import { getLevelConfig, MAX_LEVEL } from '../game-logic/levelConfig'
@@ -53,6 +60,7 @@ import {
   Unicorn as UnicornType,
   LevelChallenge,
   BubbleShieldState,
+  Projectile,
 } from '../types/game.types'
 
 const shakeAnim = keyframes`
@@ -332,6 +340,9 @@ function GameBoard({
   const [showTouchPad, setShowTouchPad] = useState<boolean>(() => detectTouchDevice())
   const [bubbleShield, setBubbleShield] = useState<BubbleShieldState>(() => createInitialBubbleShield())
   const [nowTick, setNowTick] = useState<number>(() => Date.now())
+  const [projectiles, setProjectiles] = useState<Projectile[]>([])
+  const [heroFrozenUntil, setHeroFrozenUntil] = useState<number>(0)
+  const [companionFrozenUntil, setCompanionFrozenUntil] = useState<number>(0)
 
   const levelConfig = getLevelConfig(currentLevel)
   const palette = WORLD_THEMES[levelConfig.worldTheme]
@@ -417,9 +428,12 @@ function GameBoard({
   const companionPos = computeCompanionPosition(heroPosition, heroDirection, labyrinth.maze)
   const companion = { ...companionPos, config: companionConfig }
 
-  // Companion freezes nearby dragons!
+  const isHeroFrozen = heroFrozenUntil > nowTick
+  const isCompanionFrozen = companionFrozenUntil > nowTick
+
+  // Companion freezes nearby dragons (unless companion itself is frozen)!
   useEffect(() => {
-    if (!isGameActive || isRespawning || hasWon || enemies.length === 0) return
+    if (!isGameActive || isRespawning || hasWon || enemies.length === 0 || isCompanionFrozen) return
     const now = Date.now()
     const { updatedEnemies, newlyFrozen } = applyCompanionFreeze(companionPos, enemies, now)
     if (newlyFrozen.length > 0) {
@@ -429,7 +443,7 @@ function GameBoard({
       newlyFrozen.forEach(dragon => {
         spawnBurst(dragon, `${companionConfig.emoji} ${companionConfig.catchphrase}`, '#7dd3fc')
       })
-      showTempFeedback(`${companionConfig.emoji} ${companionConfig.name} заморозил дракона!`)
+      showTempFeedback(`${companionConfig.emoji} ${companionConfig.name} заморозил монстра!`)
     }
   }, [
     companionPos.x,
@@ -438,19 +452,45 @@ function GameBoard({
     isGameActive,
     isRespawning,
     hasWon,
+    isCompanionFrozen,
     companionConfig,
     spawnBurst,
     showTempFeedback,
   ])
 
-  // Periodic tick to update frozen ice visual when dragons thaw
+  // Periodic tick to update frozen ice visual when dragons, hero, or companion thaw
   useEffect(() => {
-    if (!isGameActive || enemies.length === 0) return
-    const hasFrozen = enemies.some(e => isEnemyFrozen(e, nowTick))
-    if (!hasFrozen) return
-    const t = window.setInterval(() => setNowTick(Date.now()), 500)
+    if (!isGameActive) return
+    const hasAnyFrozen =
+      enemies.some(e => isEnemyFrozen(e, nowTick)) ||
+      heroFrozenUntil > nowTick ||
+      companionFrozenUntil > nowTick
+    if (!hasAnyFrozen) return
+    const t = window.setInterval(() => setNowTick(Date.now()), 350)
     return () => window.clearInterval(t)
-  }, [isGameActive, enemies, nowTick])
+  }, [isGameActive, enemies, nowTick, heroFrozenUntil, companionFrozenUntil])
+
+  // Ranged monsters shoot fireballs (dragons) and frost bolts (ice monsters)
+  useEffect(() => {
+    if (!isGameActive || isRespawning || hasWon || enemies.length === 0) return
+    const shootInterval = window.setInterval(() => {
+      const now = Date.now()
+      const newlySpawned = spawnEnemyProjectiles(enemies, labyrinth.maze, now)
+      if (newlySpawned.length > 0) {
+        setProjectiles(prev => [...prev.slice(-12), ...newlySpawned])
+      }
+    }, 2600)
+    return () => window.clearInterval(shootInterval)
+  }, [isGameActive, isRespawning, hasWon, enemies, labyrinth.maze])
+
+  // Advance active projectiles smoothly down corridors
+  useEffect(() => {
+    if (!isGameActive || isRespawning || hasWon || projectiles.length === 0) return
+    const moveProjInterval = window.setInterval(() => {
+      setProjectiles(prev => advanceProjectiles(prev, labyrinth.maze))
+    }, 260)
+    return () => window.clearInterval(moveProjInterval)
+  }, [isGameActive, isRespawning, hasWon, projectiles.length, labyrinth.maze])
 
   // Enemy movement
   useEffect(() => {
@@ -516,10 +556,66 @@ function GameBoard({
       setIsShaking(false)
       setHeroPosition(labyrinth.start)
       setHeroTrail([])
+      setProjectiles([])
+      setHeroFrozenUntil(0)
+      setCompanionFrozenUntil(0)
       setIsRespawning(false)
       setIsGameActive(true)
     }, 550)
   }, [labyrinth.start])
+
+  // Resolve fire & ice projectile hits on hero and companion
+  useEffect(() => {
+    if (!isGameActive || isRespawning || hasWon || projectiles.length === 0) return
+
+    const protectedHero = isInSafeRoom(heroPosition, labyrinth.safeRooms) || isBubbleActive(bubbleShield)
+    const res = resolveProjectileHits(projectiles, heroPosition, companionPos, protectedHero)
+
+    if (res.remainingProjectiles.length !== projectiles.length) {
+      setProjectiles(res.remainingProjectiles)
+    }
+
+    if (res.heroBlockedWithShield) {
+      spawnBurst(heroPosition, '🫧 Отбито!', '#38bdf8')
+    }
+    if (res.companionBlockedFire) {
+      spawnBurst(companionPos, `${companionConfig.emoji} Блок!`, '#fbbf24')
+    }
+    if (res.heroHitByIce) {
+      const now = Date.now()
+      setHeroFrozenUntil(now + HERO_FREEZE_DURATION_MS)
+      setCompanionFrozenUntil(now + HERO_FREEZE_DURATION_MS)
+      setNowTick(now)
+      soundSystem.playFreezeSound()
+      spawnBurst(heroPosition, '❄️ Заморожены!', '#7dd3fc')
+      showTempFeedback('❄️ Ледяной шар! Герой и помощник замёрзли на 3 сек!')
+    } else if (res.companionHitByIce) {
+      const now = Date.now()
+      setCompanionFrozenUntil(now + HERO_FREEZE_DURATION_MS)
+      setNowTick(now)
+      soundSystem.playFreezeSound()
+      spawnBurst(companionPos, '🧊 Замёрз!', '#7dd3fc')
+      showTempFeedback(`🧊 ${companionConfig.name} замёрз на 3 сек!`)
+    }
+    if (res.heroHitByFire) {
+      spawnBurst(heroPosition, '🔥 Ой!', '#f97316')
+      handleDragonCaught()
+    }
+  }, [
+    projectiles,
+    heroPosition,
+    companionPos.x,
+    companionPos.y,
+    isGameActive,
+    isRespawning,
+    hasWon,
+    labyrinth.safeRooms,
+    bubbleShield,
+    companionConfig,
+    spawnBurst,
+    showTempFeedback,
+    handleDragonCaught,
+  ])
 
   // Dragon collision & unicorn touch
   useEffect(() => {
@@ -545,7 +641,7 @@ function GameBoard({
 
   const handleMoveDirection = useCallback(
     (direction: Direction) => {
-      if (!isGameActive || hasWon || isRespawning) return
+      if (!isGameActive || hasWon || isRespawning || isHeroFrozen) return
       soundSystem.unlockAudio()
 
       const newPosition = moveHero(heroPosition, direction, labyrinth)
@@ -631,6 +727,7 @@ function GameBoard({
       isGameActive,
       hasWon,
       isRespawning,
+      isHeroFrozen,
       heroPosition,
       labyrinth,
       letters,
@@ -710,6 +807,9 @@ function GameBoard({
     setIsRespawning(false)
     setFeedbackBanner(null)
     setBubbleShield(createInitialBubbleShield())
+    setProjectiles([])
+    setHeroFrozenUntil(0)
+    setCompanionFrozenUntil(0)
   }
 
   const handleNextLevel = () => {
@@ -861,8 +961,9 @@ function GameBoard({
           skin={heroSkin}
           stepToggle={stepToggle}
           hasBubbleShield={isBubbleActive(bubbleShield)}
+          isFrozen={isHeroFrozen}
         />
-        <Companion companion={companion} cellSize={cellSize} />
+        <Companion companion={companion} cellSize={cellSize} isFrozen={isCompanionFrozen} />
         {enemies.map(enemy => (
           <Dragon
             key={enemy.id}
@@ -870,6 +971,9 @@ function GameBoard({
             cellSize={cellSize}
             isFrozen={isEnemyFrozen(enemy, nowTick)}
           />
+        ))}
+        {projectiles.map(proj => (
+          <ProjectileSprite key={proj.id} projectile={proj} cellSize={cellSize} />
         ))}
         {unicorn && <Unicorn unicorn={unicorn} cellSize={cellSize} />}
         {magicSparklesPosition && (

@@ -90,6 +90,22 @@ const BubbleAura = styled.div<{ cellSize: number }>`
   z-index: 2;
 `
 
+const FrozenShell = styled.div<{ cellSize: number }>`
+  position: absolute;
+  width: ${props => Math.round(props.cellSize * 0.96)}px;
+  height: ${props => Math.round(props.cellSize * 0.96)}px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(186, 230, 253, 0.6), rgba(56, 189, 248, 0.4));
+  border: 2px solid #e0f2fe;
+  box-shadow: 0 0 16px rgba(125, 211, 252, 0.95), inset 0 0 10px rgba(255, 255, 255, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  z-index: 3;
+  pointer-events: none;
+`
+
 interface HeroProps {
   position: Position
   cellSize: number
@@ -97,6 +113,7 @@ interface HeroProps {
   skin?: HeroSkin
   stepToggle?: boolean
   hasBubbleShield?: boolean
+  isFrozen?: boolean
 }
 
 function Hero({
@@ -106,6 +123,7 @@ function Hero({
   skin = 'anime',
   stepToggle = false,
   hasBubbleShield = false,
+  isFrozen = false,
 }: HeroProps) {
   const flipX = direction === 'left'
 
@@ -134,6 +152,7 @@ function Hero({
   return (
     <HeroContainer x={position.x} y={position.y} cellSize={cellSize}>
       {hasBubbleShield && <BubbleAura cellSize={cellSize} />}
+      {isFrozen && <FrozenShell cellSize={cellSize}>❄️</FrozenShell>}
       <FacingWrapper flipX={flipX} hop={stepToggle} cellSize={cellSize}>
         <AnimeGirl>
           <GirlSVG viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">

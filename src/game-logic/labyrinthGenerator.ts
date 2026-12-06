@@ -1,4 +1,4 @@
-import { Labyrinth, Position, Letter, SafeRoom, Enemy, Unicorn, MathProblem } from '../types/game.types'
+import { Labyrinth, Position, Letter, SafeRoom, Enemy, EnemyType, Unicorn, MathProblem } from '../types/game.types'
 
 export interface LabyrinthOptions {
   ordered?: boolean
@@ -243,12 +243,14 @@ function generateEnemies(
   shuffleArray(availablePositions)
 
   const directions: ('up' | 'down' | 'left' | 'right')[] = ['up', 'down', 'left', 'right']
+  const enemyTypes: EnemyType[] = ['dragon', 'ice-monster', 'ghost', 'slime']
 
   for (let i = 0; i < Math.min(count, availablePositions.length); i++) {
+    const type = enemyTypes[i % enemyTypes.length]
     enemies.push({
       ...availablePositions[i],
-      id: `dragon-${i}`,
-      type: 'dragon',
+      id: `${type}-${i}`,
+      type,
       direction: directions[Math.floor(Math.random() * directions.length)],
       speed: 1000,
     })

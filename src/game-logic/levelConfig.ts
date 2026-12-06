@@ -17,11 +17,11 @@ export const LEVEL_CONFIGS: LevelConfig[] = [
     enemySpeed: 0,
     worldTheme: 'neon-space',
   },
-  // Level 2: First dragon appears!
+  // Level 2: Fire Dragon + Ice Monster!
   {
     level: 2,
     mazeSize: 15,
-    enemyCount: 1,
+    enemyCount: 2,
     safeRoomCount: 3,
     enemySpeed: 800,
     worldTheme: 'neon-space',
@@ -30,72 +30,72 @@ export const LEVEL_CONFIGS: LevelConfig[] = [
   {
     level: 3,
     mazeSize: 17,
-    enemyCount: 1,
+    enemyCount: 2,
     safeRoomCount: 3,
-    enemySpeed: 700,
+    enemySpeed: 720,
     worldTheme: 'magic-forest',
   },
-  // Level 4: Bigger maze
+  // Level 4: Bigger maze + 3 diverse monsters!
   {
     level: 4,
     mazeSize: 19,
-    enemyCount: 1,
+    enemyCount: 3,
     safeRoomCount: 4,
     enemySpeed: 650,
     worldTheme: 'magic-forest',
   },
-  // Level 5: Two dragons!
+  // Level 5: 3 monsters!
   {
     level: 5,
     mazeSize: 19,
-    enemyCount: 2,
+    enemyCount: 3,
     safeRoomCount: 5,
-    enemySpeed: 700,
+    enemySpeed: 620,
     worldTheme: 'magic-forest',
   },
-  // Level 6: Candy Castle!
+  // Level 6: Candy Castle - all 4 monster types!
   {
     level: 6,
     mazeSize: 21,
-    enemyCount: 2,
+    enemyCount: 4,
     safeRoomCount: 5,
-    enemySpeed: 550,
+    enemySpeed: 580,
     worldTheme: 'candy-castle',
   },
   // Level 7: Big maze
   {
     level: 7,
     mazeSize: 21,
-    enemyCount: 2,
+    enemyCount: 4,
     safeRoomCount: 6,
-    enemySpeed: 520,
+    enemySpeed: 550,
     worldTheme: 'candy-castle',
   },
-  // Level 8: Three dragons!
+  // Level 8: 5 monsters!
   {
     level: 8,
     mazeSize: 23,
-    enemyCount: 3,
+    enemyCount: 5,
     safeRoomCount: 7,
-    enemySpeed: 600,
+    enemySpeed: 540,
     worldTheme: 'candy-castle',
   },
   // Level 9: Ice Palace!
   {
     level: 9,
     mazeSize: 23,
-    enemyCount: 3,
+    enemyCount: 5,
     safeRoomCount: 8,
-    enemySpeed: 450,
+    enemySpeed: 480,
     worldTheme: 'ice-palace',
   },
-  // Level 10: Final challenge!
+  // Level 10: Final challenge - 6 monsters!
   {
     level: 10,
     mazeSize: 25,
-    enemyCount: 4,
+    enemyCount: 6,
     safeRoomCount: 10,
-    enemySpeed: 420,
+    enemySpeed: 450,
     worldTheme: 'ice-palace',
   },
 ]

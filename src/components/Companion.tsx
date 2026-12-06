@@ -62,12 +62,28 @@ const MiniShield = styled.span`
   font-size: 10px;
 `
 
+const FrozenBlock = styled.div<{ cellSize: number }>`
+  position: absolute;
+  width: ${props => Math.round(props.cellSize * 0.92)}px;
+  height: ${props => Math.round(props.cellSize * 0.92)}px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(186, 230, 253, 0.6), rgba(56, 189, 248, 0.4));
+  border: 2px solid #e0f2fe;
+  box-shadow: 0 0 14px rgba(125, 211, 252, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  z-index: 3;
+`
+
 interface CompanionProps {
   companion: CompanionType
   cellSize: number
+  isFrozen?: boolean
 }
 
-function Companion({ companion, cellSize }: CompanionProps) {
+function Companion({ companion, cellSize, isFrozen = false }: CompanionProps) {
   return (
     <CompanionContainer x={companion.x} y={companion.y} cellSize={cellSize}>
       <AuraRing color={companion.config.accentColor} cellSize={cellSize} />
@@ -75,6 +91,7 @@ function Companion({ companion, cellSize }: CompanionProps) {
         {companion.config.emoji}
         <MiniShield>❄️</MiniShield>
       </EmojiBadge>
+      {isFrozen && <FrozenBlock cellSize={cellSize}>🧊</FrozenBlock>}
     </CompanionContainer>
   )
 }
