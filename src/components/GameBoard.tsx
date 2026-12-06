@@ -41,6 +41,7 @@ import {
 import {
   HERO_FREEZE_DURATION_MS,
   spawnEnemyProjectiles,
+  spawnCompanionProjectile,
   advanceProjectiles,
   resolveProjectileHits,
 } from '../game-logic/projectileSystem'
@@ -364,6 +365,7 @@ function GameBoard({
 
   const enemyIntervalRef = useRef<number | null>(null)
   const burstIdRef = useRef(0)
+  const companionShotCountRef = useRef(0)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
 
   const spawnBurst = useCallback(
@@ -477,11 +479,49 @@ function GameBoard({
       const now = Date.now()
       const newlySpawned = spawnEnemyProjectiles(enemies, labyrinth.maze, now)
       if (newlySpawned.length > 0) {
-        setProjectiles(prev => [...prev.slice(-12), ...newlySpawned])
+        setProjectiles(prev => [...prev.slice(-14), ...newlySpawned])
       }
     }, 2600)
     return () => window.clearInterval(shootInterval)
   }, [isGameActive, isRespawning, hasWon, enemies, labyrinth.maze])
+
+  // Evolving human companion shoots friendly ice/fire projectiles starting from Level 3 (Tier 2+)
+  useEffect(() => {
+    if (
+      !isGameActive ||
+      isRespawning ||
+      hasWon ||
+      isCompanionFrozen ||
+      companionConfig.shootIntervalMs <= 0
+    ) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      const now = Date.now()
+      const shot = spawnCompanionProjectile(
+        companionPos,
+        heroDirection,
+        companionConfig,
+        labyrinth.maze,
+        now,
+        companionShotCountRef.current++
+      )
+      if (shot) {
+        setProjectiles(prev => [...prev.slice(-14), shot])
+      }
+    }, companionConfig.shootIntervalMs)
+    return () => window.clearInterval(timer)
+  }, [
+    isGameActive,
+    isRespawning,
+    hasWon,
+    isCompanionFrozen,
+    companionConfig,
+    companionPos.x,
+    companionPos.y,
+    heroDirection,
+    labyrinth.maze,
+  ])
 
   // Advance active projectiles smoothly down corridors
   useEffect(() => {
@@ -564,33 +604,63 @@ function GameBoard({
     }, 550)
   }, [labyrinth.start])
 
-  // Resolve fire & ice projectile hits on hero and companion
+  // Resolve fire & ice projectile hits on hero, companion, and monsters
   useEffect(() => {
     if (!isGameActive || isRespawning || hasWon || projectiles.length === 0) return
 
+    const now = Date.now()
     const protectedHero = isInSafeRoom(heroPosition, labyrinth.safeRooms) || isBubbleActive(bubbleShield)
-    const res = resolveProjectileHits(projectiles, heroPosition, companionPos, protectedHero)
+    const res = resolveProjectileHits(
+      projectiles,
+      heroPosition,
+      companionPos,
+      protectedHero,
+      enemies,
+      now,
+      companionConfig.reflectsIce
+    )
 
     if (res.remainingProjectiles.length !== projectiles.length) {
       setProjectiles(res.remainingProjectiles)
+    }
+
+    if (res.defeatedByCompanionFire.length > 0 || res.frozenByCompanionShot.length > 0) {
+      setEnemies(res.updatedEnemies)
+      setNowTick(now)
+    }
+
+    if (res.defeatedByCompanionFire.length > 0) {
+      soundSystem.playUnicornMagicSound()
+      res.defeatedByCompanionFire.forEach(m => {
+        spawnBurst(m, '🔥 Побеждён!', '#f97316')
+      })
+      showTempFeedback(`${companionConfig.name} сжёг монстра огненным шаром! 🔥`)
+    }
+
+    if (res.frozenByCompanionShot.length > 0) {
+      soundSystem.playFreezeSound()
+      res.frozenByCompanionShot.forEach(m => {
+        spawnBurst(m, '❄️ Попал!', '#7dd3fc')
+      })
     }
 
     if (res.heroBlockedWithShield) {
       spawnBurst(heroPosition, '🫧 Отбито!', '#38bdf8')
     }
     if (res.companionBlockedFire) {
-      spawnBurst(companionPos, `${companionConfig.emoji} Блок!`, '#fbbf24')
+      spawnBurst(companionPos, '🛡️ Блок!', '#fbbf24')
+    }
+    if (res.companionReflectedIce) {
+      spawnBurst(companionPos, '👑 Отразил!', '#fde047')
     }
     if (res.heroHitByIce) {
-      const now = Date.now()
       setHeroFrozenUntil(now + HERO_FREEZE_DURATION_MS)
       setCompanionFrozenUntil(now + HERO_FREEZE_DURATION_MS)
       setNowTick(now)
       soundSystem.playFreezeSound()
       spawnBurst(heroPosition, '❄️ Заморожены!', '#7dd3fc')
-      showTempFeedback('❄️ Ледяной шар! Герой и помощник замёрзли на 3 сек!')
+      showTempFeedback('❄️ Ледяной шар! Герой и защитник замёрзли на 3 сек!')
     } else if (res.companionHitByIce) {
-      const now = Date.now()
       setCompanionFrozenUntil(now + HERO_FREEZE_DURATION_MS)
       setNowTick(now)
       soundSystem.playFreezeSound()
@@ -606,6 +676,7 @@ function GameBoard({
     heroPosition,
     companionPos.x,
     companionPos.y,
+    enemies,
     isGameActive,
     isRespawning,
     hasWon,
@@ -963,7 +1034,12 @@ function GameBoard({
           hasBubbleShield={isBubbleActive(bubbleShield)}
           isFrozen={isHeroFrozen}
         />
-        <Companion companion={companion} cellSize={cellSize} isFrozen={isCompanionFrozen} />
+        <Companion
+          companion={companion}
+          cellSize={cellSize}
+          direction={heroDirection}
+          isFrozen={isCompanionFrozen}
+        />
         {enemies.map(enemy => (
           <Dragon
             key={enemy.id}
@@ -993,7 +1069,7 @@ function GameBoard({
         {!isRespawning && feedbackBanner && feedbackBanner}
         {!isRespawning && !feedbackBanner && !allChallengeDone && (challenge.hintText || 'Собери все цели!')}
         {!isRespawning && !feedbackBanner && allChallengeDone && '✅ Всё собрано! Беги к финишу 🏁'}
-        {!isRespawning && !feedbackBanner && ` • Защитник: ${companionConfig.emoji} ${companionConfig.name}`}
+        {!isRespawning && !feedbackBanner && ` • Защитник: ${companionConfig.name} (${companionConfig.abilitySummary})`}
         {!isRespawning && isBubbleActive(bubbleShield) && ' • 🫧 Пузырь защищает!'}
         {!isRespawning && heroInSafeRoom && enemies.length > 0 && ' • 🏠 Ты в домике!'}
       </Instruction>

@@ -19,14 +19,36 @@ const maze: number[][] = [
 ]
 
 describe('companionSystem', () => {
-  it('provides 10 unique fun companions for levels 1-10', () => {
+  it('grows in scale and unlocks progressive abilities across levels 1-10', () => {
     expect(LEVEL_COMPANIONS).toHaveLength(10)
-    const ids = new Set(LEVEL_COMPANIONS.map(c => c.id))
-    const emojis = new Set(LEVEL_COMPANIONS.map(c => c.emoji))
-    expect(ids.size).toBe(10)
-    expect(emojis.size).toBe(10)
-    expect(getCompanionForLevel(1).level).toBe(1)
-    expect(getCompanionForLevel(10).level).toBe(10)
+
+    const lvl1 = getCompanionForLevel(1)
+    const lvl3 = getCompanionForLevel(3)
+    const lvl5 = getCompanionForLevel(5)
+    const lvl7 = getCompanionForLevel(7)
+    const lvl9 = getCompanionForLevel(9)
+    const lvl10 = getCompanionForLevel(10)
+
+    // Grows visibly from level 1 -> 10
+    expect(lvl1.scale).toBeLessThan(lvl3.scale)
+    expect(lvl3.scale).toBeLessThan(lvl5.scale)
+    expect(lvl5.scale).toBeLessThan(lvl7.scale)
+    expect(lvl7.scale).toBeLessThan(lvl10.scale)
+
+    // Progressive ability unlocks
+    expect(lvl1.canShootIce).toBe(false)
+    expect(lvl1.canShootFire).toBe(false)
+
+    expect(lvl3.canShootIce).toBe(true)
+    expect(lvl3.canShootFire).toBe(false)
+
+    expect(lvl5.canShootFire).toBe(true)
+
+    expect(lvl7.canShootIce).toBe(true)
+    expect(lvl7.canShootFire).toBe(true)
+
+    expect(lvl9.reflectsIce).toBe(true)
+    expect(lvl10.tier).toBe(5)
   })
 
   it('places companion directly in front of the hero when cell is open', () => {
@@ -69,7 +91,6 @@ describe('companionSystem', () => {
 
     expect(moveEnemy(frozenDragon, maze, now + 1000)).toEqual(frozenDragon)
     expect(checkDragonCollision({ x: 2, y: 1 }, [frozenDragon], now + 1000)).toBe(false)
-    // Once thawed, dragon can catch hero again
     expect(checkDragonCollision({ x: 2, y: 1 }, [frozenDragon], now + 7000)).toBe(true)
   })
 })

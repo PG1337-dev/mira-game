@@ -27,10 +27,13 @@ export type EnemyType = 'dragon' | 'ice-monster' | 'ghost' | 'slime'
 
 export type ProjectileKind = 'fire' | 'ice'
 
+export type ProjectileOwner = 'enemy' | 'companion'
+
 export interface Projectile extends Position {
   id: string
   direction: Direction
   kind: ProjectileKind
+  owner: ProjectileOwner
 }
 
 export interface Enemy extends Position {
@@ -41,13 +44,22 @@ export interface Enemy extends Position {
   frozenUntil?: number
 }
 
+export type CompanionTier = 1 | 2 | 3 | 4 | 5
+
 export interface CompanionConfig {
   level: number
+  tier: CompanionTier
   id: string
   name: string
   emoji: string
+  scale: number
   accentColor: string
   catchphrase: string
+  canShootIce: boolean
+  canShootFire: boolean
+  shootIntervalMs: number
+  reflectsIce: boolean
+  abilitySummary: string
 }
 
 export interface Companion extends Position {

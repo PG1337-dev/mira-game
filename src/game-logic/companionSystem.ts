@@ -2,21 +2,178 @@ import { CompanionConfig, Direction, Enemy, Position } from '../types/game.types
 
 export const DRAGON_FREEZE_DURATION_MS = 6000 // 6 seconds freeze
 
+/**
+ * Evolving Human Protector Companion (anime style matching Hero).
+ * Grows in size and unlocks new powers every 2 levels across 5 tiers!
+ */
 export const LEVEL_COMPANIONS: CompanionConfig[] = [
-  { level: 1, id: 'ninja-cat', name: 'Кот-ниндзя', emoji: '🐱', accentColor: '#f472b6', catchphrase: 'Мяу-стоп! ❄️' },
-  { level: 2, id: 'sparkle-unicorn', name: 'Единорожка', emoji: '🦄', accentColor: '#c084fc', catchphrase: 'Магия льда! ✨' },
-  { level: 3, id: 'kungfu-panda', name: 'Панда-защитник', emoji: '🐼', accentColor: '#34d399', catchphrase: 'Бамбук-блок! ❄️' },
-  { level: 4, id: 'magic-fox', name: 'Хитрый лисёнок', emoji: '🦊', accentColor: '#fb923c', catchphrase: 'Замри, дракон! ❄️' },
-  { level: 5, id: 'wizard-owl', name: 'Сова-волшебница', emoji: '🦉', accentColor: '#38bdf8', catchphrase: 'Ух-мороз! ❄️' },
-  { level: 6, id: 'frost-penguin', name: 'Пингвин-ледышка', emoji: '🐧', accentColor: '#7dd3fc', catchphrase: 'Ледяной привет! 🧊' },
-  { level: 7, id: 'knight-frog', name: 'Лягушка-рыцарь', emoji: '🐸', accentColor: '#4ade80', catchphrase: 'Ква-заморозка! ❄️' },
-  { level: 8, id: 'astro-bunny', name: 'Космо-кролик', emoji: '🐰', accentColor: '#e879f9', catchphrase: 'Прыг-лёд! 🧊' },
-  { level: 9, id: 'mini-dino', name: 'Добрый динозаврик', emoji: '🦖', accentColor: '#a3e635', catchphrase: 'Ррр-стоп! ❄️' },
-  { level: 10, id: 'baby-dragon', name: 'Золотой дракончик', emoji: '🐲', accentColor: '#fde047', catchphrase: 'Супер-щит! ✨' },
+  // Tier 1 (Levels 1-2): Small Apprentice Squire — melee freeze + blocks fire
+  {
+    level: 1,
+    tier: 1,
+    id: 'apprentice-1',
+    name: 'Малыш-оруженосец',
+    emoji: '🛡️',
+    scale: 0.72,
+    accentColor: '#38bdf8',
+    catchphrase: 'Замри! ❄️',
+    canShootIce: false,
+    canShootFire: false,
+    shootIntervalMs: 0,
+    reflectsIce: false,
+    abilitySummary: '❄️ Морозит вблизи',
+  },
+  {
+    level: 2,
+    tier: 1,
+    id: 'apprentice-2',
+    name: 'Храбрый оруженосец',
+    emoji: '🛡️',
+    scale: 0.76,
+    accentColor: '#38bdf8',
+    catchphrase: 'Не пройдёшь! ❄️',
+    canShootIce: false,
+    canShootFire: false,
+    shootIntervalMs: 0,
+    reflectsIce: false,
+    abilitySummary: '❄️ Морозит вблизи',
+  },
+
+  // Tier 2 (Levels 3-4): Frost Mage — grows taller + shoots ICE bolts!
+  {
+    level: 3,
+    tier: 2,
+    id: 'frost-mage-3',
+    name: 'Ледяной маг',
+    emoji: '❄️',
+    scale: 0.84,
+    accentColor: '#7dd3fc',
+    catchphrase: 'Ледяной заряд! ❄️',
+    canShootIce: true,
+    canShootFire: false,
+    shootIntervalMs: 2400,
+    reflectsIce: false,
+    abilitySummary: '❄️ Стреляет льдом',
+  },
+  {
+    level: 4,
+    tier: 2,
+    id: 'frost-mage-4',
+    name: 'Мастер мороза',
+    emoji: '❄️',
+    scale: 0.88,
+    accentColor: '#7dd3fc',
+    catchphrase: 'Снежная буря! 🧊',
+    canShootIce: true,
+    canShootFire: false,
+    shootIntervalMs: 2200,
+    reflectsIce: false,
+    abilitySummary: '❄️ Стреляет льдом',
+  },
+
+  // Tier 3 (Levels 5-6): Flame Knight — taller + shoots FIREBALLS that banish monsters!
+  {
+    level: 5,
+    tier: 3,
+    id: 'flame-knight-5',
+    name: 'Огненный рыцарь',
+    emoji: '🔥',
+    scale: 0.93,
+    accentColor: '#fb923c',
+    catchphrase: 'Огненный удар! 🔥',
+    canShootIce: false,
+    canShootFire: true,
+    shootIntervalMs: 2200,
+    reflectsIce: false,
+    abilitySummary: '🔥 Пуляет огнём',
+  },
+  {
+    level: 6,
+    tier: 3,
+    id: 'flame-knight-6',
+    name: 'Рыцарь пламени',
+    emoji: '🔥',
+    scale: 0.96,
+    accentColor: '#f97316',
+    catchphrase: 'Вперёд, огонь! 🔥',
+    canShootIce: false,
+    canShootFire: true,
+    shootIntervalMs: 2000,
+    reflectsIce: false,
+    abilitySummary: '🔥 Пуляет огнём',
+  },
+
+  // Tier 4 (Levels 7-8): Star Archmage — full height + dual FIRE & ICE shots!
+  {
+    level: 7,
+    tier: 4,
+    id: 'star-mage-7',
+    name: 'Звёздный маг',
+    emoji: '🌟',
+    scale: 1.0,
+    accentColor: '#c084fc',
+    catchphrase: 'Огонь и лёд! ✨',
+    canShootIce: true,
+    canShootFire: true,
+    shootIntervalMs: 1850,
+    reflectsIce: false,
+    abilitySummary: '🔥+❄️ Огонь и лёд',
+  },
+  {
+    level: 8,
+    tier: 4,
+    id: 'star-mage-8',
+    name: 'Архимаг стихий',
+    emoji: '🌟',
+    scale: 1.02,
+    accentColor: '#e879f9',
+    catchphrase: 'Двойная магия! ✨',
+    canShootIce: true,
+    canShootFire: true,
+    shootIntervalMs: 1700,
+    reflectsIce: false,
+    abilitySummary: '🔥+❄️ Огонь и лёд',
+  },
+
+  // Tier 5 (Levels 9-10): Legendary Winged Guardian — tallest + fast fire/ice + reflects enemy ice!
+  {
+    level: 9,
+    tier: 5,
+    id: 'legend-guardian-9',
+    name: 'Крылатый страж',
+    emoji: '👑',
+    scale: 1.06,
+    accentColor: '#fde047',
+    catchphrase: 'Сила света! 👑',
+    canShootIce: true,
+    canShootFire: true,
+    shootIntervalMs: 1550,
+    reflectsIce: true,
+    abilitySummary: '👑 🔥+❄️ + Отражает лёд',
+  },
+  {
+    level: 10,
+    tier: 5,
+    id: 'legend-guardian-10',
+    name: 'Легендарный герой',
+    emoji: '👑',
+    scale: 1.08,
+    accentColor: '#fde047',
+    catchphrase: 'Супер-защита! ✨',
+    canShootIce: true,
+    canShootFire: true,
+    shootIntervalMs: 1400,
+    reflectsIce: true,
+    abilitySummary: '👑 🔥+❄️ + Отражает лёд',
+  },
 ]
 
 export function getCompanionForLevel(level: number): CompanionConfig {
-  return LEVEL_COMPANIONS.find(c => c.level === level) || LEVEL_COMPANIONS[(level - 1) % LEVEL_COMPANIONS.length] || LEVEL_COMPANIONS[0]
+  return (
+    LEVEL_COMPANIONS.find(c => c.level === level) ||
+    LEVEL_COMPANIONS[Math.min(LEVEL_COMPANIONS.length - 1, Math.max(0, level - 1))] ||
+    LEVEL_COMPANIONS[0]
+  )
 }
 
 const DIRECTION_DELTAS: Record<Direction, { dx: number; dy: number }> = {
@@ -31,10 +188,8 @@ function isOpenCell(x: number, y: number, maze: number[][]): boolean {
 }
 
 /**
- * Computes the ideal position for the protector companion:
- * 1. Directly IN FRONT of the hero based on hero's facing direction (if open).
- * 2. Otherwise, picks the first open adjacent cell (sideways first, then behind).
- * 3. Falls back to the hero's cell if completely boxed in.
+ * Places the human protector directly in front of the hero when open,
+ * or on the nearest open adjacent cell.
  */
 export function computeCompanionPosition(
   heroPosition: Position,
@@ -49,7 +204,6 @@ export function computeCompanionPosition(
     return { x: frontX, y: frontY }
   }
 
-  // Try perpendicular cells first, then behind
   const fallbackOrder: Direction[] =
     heroDirection === 'up' || heroDirection === 'down'
       ? ['right', 'left', heroDirection === 'up' ? 'down' : 'up']
@@ -71,10 +225,6 @@ export function isEnemyFrozen(enemy: Enemy, nowMs: number): boolean {
   return typeof enemy.frozenUntil === 'number' && enemy.frozenUntil > nowMs
 }
 
-/**
- * Checks if the companion is on or right next to any unfrozen dragon (Manhattan distance <= 1),
- * and freezes those dragons for DRAGON_FREEZE_DURATION_MS!
- */
 export function applyCompanionFreeze(
   companionPos: Position,
   enemies: Enemy[],
